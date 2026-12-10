@@ -34,6 +34,9 @@ class TenantScopeTest extends TestCase
             public function publicTenantClause(string $prefix = 'AND'): string {
                 return $this->tenantClause($prefix);
             }
+            public function publicTenantBindings(): array {
+                return $this->tenantBindings();
+            }
         };
     }
 
@@ -56,7 +59,7 @@ class TenantScopeTest extends TestCase
         $model  = $this->makeTenantedModel(true, 42);
         $clause = $model->publicTenantClause('AND');
         $this->assertStringContainsString('institution_id', $clause);
-        $this->assertStringContainsString('42', $clause);
+        $this->assertSame([42], $model->publicTenantBindings());
         $this->assertStringContainsString('AND', $clause);
     }
 
@@ -97,6 +100,7 @@ class TenantScopeTest extends TestCase
 
     public function test_admin_gets_null_tenant_id(): void
     {
+        $_SESSION['user_id'] = 10;
         $_SESSION['user']    = ['role_id' => ROLE_ADMIN, 'institution_id' => 5];
         $_SESSION['role_id'] = ROLE_ADMIN;
 
@@ -113,6 +117,7 @@ class TenantScopeTest extends TestCase
 
     public function test_owner_gets_null_tenant_id(): void
     {
+        $_SESSION['user_id'] = 11;
         $_SESSION['user']    = ['role_id' => ROLE_OWNER, 'institution_id' => 1];
         $_SESSION['role_id'] = ROLE_OWNER;
 
