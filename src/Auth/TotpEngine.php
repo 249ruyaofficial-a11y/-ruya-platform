@@ -186,7 +186,7 @@ class TotpEngine
 
         // RFC 4648 permits padding only at the end and only in valid lengths.
         if (!preg_match('/^[A-Z2-7]*={0,6}$/D', $data)) {
-            throw new \\InvalidArgumentException('Invalid Base32 alphabet or padding');
+            throw new \InvalidArgumentException('Invalid Base32 alphabet or padding');
         }
 
         $unpadded = rtrim($data, '=');
@@ -194,12 +194,12 @@ class TotpEngine
         $remainder = strlen($unpadded) % 8;
         $validRemainders = [0, 2, 4, 5, 7];
         if (!in_array($remainder, $validRemainders, true)) {
-            throw new \\InvalidArgumentException('Invalid Base32 encoded length');
+            throw new \InvalidArgumentException('Invalid Base32 encoded length');
         }
 
         $expectedPadding = [0 => 0, 2 => 6, 4 => 4, 5 => 3, 7 => 1][$remainder];
         if ($padding !== 0 && ($padding !== $expectedPadding || strlen($data) % 8 !== 0)) {
-            throw new \\InvalidArgumentException('Invalid Base32 padding');
+            throw new \InvalidArgumentException('Invalid Base32 padding');
         }
 
         $charMap = array_flip(str_split(self::BASE32_CHARS));
@@ -219,7 +219,7 @@ class TotpEngine
 
         // Unused trailing bits must be zero for canonical Base32.
         if ($bitsLeft > 0 && $buffer !== 0) {
-            throw new \\InvalidArgumentException('Non-zero trailing Base32 padding bits');
+            throw new \InvalidArgumentException('Non-zero trailing Base32 padding bits');
         }
 
         return $output;
