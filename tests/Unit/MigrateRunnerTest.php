@@ -81,12 +81,12 @@ class MigrateRunnerTest extends TestCase
     public function test_no_artisan_references_in_migration_docs(): void
     {
         $orderFile = $this->migrationsDir . '/MIGRATION_ORDER.md';
-        if (file_exists($orderFile)) {
-            $content = file_get_contents($orderFile);
-            $this->assertStringNotContainsString('php artisan',
-                $content,
-                'MIGRATION_ORDER.md يجب ألا يُشير لـ php artisan (هذا ليس Laravel)');
-        }
+        $this->assertFileExists($orderFile, 'MIGRATION_ORDER.md يجب أن يوثق ترتيب migrations');
+        $content = file_get_contents($orderFile);
+        $this->assertIsString($content);
+        $this->assertStringNotContainsString('php artisan',
+            $content,
+            'MIGRATION_ORDER.md يجب ألا يُشير لـ php artisan (هذا ليس Laravel)');
     }
 
     public function test_cli_migrate_file_exists(): void
