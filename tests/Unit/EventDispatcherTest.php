@@ -56,9 +56,9 @@ class EventDispatcherTest extends TestCase
     public function test_priority_ordering(): void
     {
         $order = [];
-        EventDispatcher::listen('ordered', fn() => $order[] = 'low',  priority: 1);
-        EventDispatcher::listen('ordered', fn() => $order[] = 'high', priority: 10);
-        EventDispatcher::listen('ordered', fn() => $order[] = 'mid',  priority: 5);
+        EventDispatcher::listen('ordered', function() use (&$order) { $order[] = 'low'; },  priority: 1);
+        EventDispatcher::listen('ordered', function() use (&$order) { $order[] = 'high'; }, priority: 10);
+        EventDispatcher::listen('ordered', function() use (&$order) { $order[] = 'mid'; },  priority: 5);
 
         EventDispatcher::dispatch('ordered');
         $this->assertSame(['high', 'mid', 'low'], $order);
