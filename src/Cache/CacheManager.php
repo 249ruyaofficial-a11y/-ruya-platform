@@ -123,9 +123,152 @@ class CacheManager
     {
         $k = $this->k($key);
         if ($this->driver === 'redis') {
-            $val = $this->redis->incrBy($k, $by);
-            if ($val === $by) $this->redis->expire($k, $ttl); // first set
-            return $val;
+            // Cache values use PHP serialization. Redis INCRBY cannot operate
+            // directly on serialized integers, so update the counter atomically
+            // with Lua while preserving the serializer-compatible representation.
+            $script = <<<'LUA'
+local raw = redis.call('GET', KEYS[1])
+local current = 0
+if raw then
+    local decoded = string.match(raw, '^i:(%-?%d+);
+        $current = (int)$this->get($key, 0);
+        $new = $current + $by;
+        $this->set($key, $new, $ttl);
+        return $new;
+    }
+
+    /** Store tags for cache invalidation groups */
+    public function tags(array $tags): TaggedCache
+    {
+        return new TaggedCache($this, $tags);
+    }
+
+    public function getDriver(): string { return $this->driver; }
+
+    public function ping(): bool
+    {
+        if ($this->driver !== 'redis') return true;
+        try { return $this->redis->ping() === '+PONG' || $this->redis->ping() === true; }
+        catch (\Throwable) { return false; }
+    }
+
+    // ---- Redis ----
+
+    private function redisGet(string $k, mixed $d): mixed
+    {
+        try {
+            $v = $this->redis->get($k);
+            return $v !== false ? $v : $d;
+        } catch (\Throwable) {
+            return $d;
+        }
+    }
+
+    // ---- APCu ----
+
+    private function apcGet(string $k, mixed $d): mixed
+    {
+        $v = apcu_fetch($k, $ok);
+        return $ok ? $v : $d;
+    }
+
+    // ---- File ----
+
+    private function fGet(string $k, mixed $d): mixed
+    {
+        $f = $this->fp($k);
+        if (!file_exists($f)) return $d;
+
+        $raw = file_get_contents($f);
+        if ($raw === false) return $d;
+
+        try {
+            $data = json_decode($raw, true, 512, JSON_THROW_ON_ERROR | JSON_BIGINT_AS_STRING);
+        } catch (\JsonException) {
+            @unlink($f);
+            return $d;
+        }
+
+        if (!is_array($data) || !array_key_exists('val', $data) || !isset($data['exp'])) {
+            @unlink($f);
+            return $d;
+        }
+
+        if ($data['exp'] > 0 && $data['exp'] < time()) {
+            @unlink($f);
+            return $d;
+        }
+
+        return $data['val'];
+    }
+
+    private function fSet(string $k, mixed $v, int $ttl): bool
+    {
+        if (is_object($v)) {
+            throw new \InvalidArgumentException(
+                'CacheManager file driver: objects are not supported. Use scalar or array values.'
+            );
+        }
+
+        $payload = json_encode(
+            ['val' => $v, 'exp' => $ttl > 0 ? time() + $ttl : 0],
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE
+        );
+
+        return file_put_contents($this->fp($k), $payload, LOCK_EX) !== false;
+    }
+
+    private function fp(string $k): string { return $this->cacheDir . md5($k) . '.cache'; }
+    private function k(string $key): string  { return preg_replace('/[^a-z0-9:_\-]/i', '_', $key); }
+}
+
+/**
+ * Tagged cache for group invalidation
+ */
+class TaggedCache
+{
+    public function __construct(
+        private CacheManager $cache,
+        private array $tags
+    ) {}
+
+    private function tagKey(string $tag): string
+    {
+        return 'tag:' . $tag;
+    }
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->cache->get($this->taggedKey($key), $default);
+    }
+
+    public function set(string $key, mixed $value, int $ttl = 300): bool
+    {
+        return $this->cache->set($this->taggedKey($key), $value, $ttl);
+    }
+
+    public function flush(): void
+    {
+        foreach ($this->tags as $tag) {
+            $this->cache->increment($this->tagKey($tag), 1, 86400 * 7);
+        }
+    }
+
+    private function taggedKey(string $key): string
+    {
+        $versions = array_map(fn($t) => $this->cache->get($this->tagKey($t), 1), $this->tags);
+        return implode('|', $this->tags) . ':' . implode(':', $versions) . ':' . $key;
+    }
+}
+) or raw
+    current = tonumber(decoded) or 0
+end
+local next = current + tonumber(ARGV[1])
+redis.call('SET', KEYS[1], 'i:' .. next .. ';')
+if not raw then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2])) end
+return next
+LUA;
+            return (int)$this->redis->eval($script, [$k, $by, max(1, $ttl)], 1);
         }
         $current = (int)$this->get($key, 0);
         $new = $current + $by;
