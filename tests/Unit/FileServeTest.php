@@ -86,7 +86,7 @@ class FileServeTest extends TestCase
     public function test_valid_paths_pass_regex(string $path): void
     {
         $this->assertMatchesRegularExpression(
-            '#^[a-zA-Z0-9_/\-\.]+$#',
+            '#^(?!.*\.\.)[a-zA-Z0-9_/\-\.]+$#',
             $path,
             "مسار صالح يجب أن يمر: $path"
         );
@@ -105,7 +105,7 @@ class FileServeTest extends TestCase
     public function test_invalid_paths_fail_regex(string $path): void
     {
         $this->assertDoesNotMatchRegularExpression(
-            '#^[a-zA-Z0-9_/\-\.]+$#',
+            '#^(?!.*\.\.)[a-zA-Z0-9_/\-\.]+$#',
             $path,
             "مسار غير صالح يجب أن يُرفض: $path"
         );
