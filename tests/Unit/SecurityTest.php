@@ -102,28 +102,28 @@ class SecurityTest extends TestCase
     // ── CSRF token ─────────────────────────────────
     public function test_csrf_token_is_64_chars(): void
     {
-        $token = \Security::csrfToken();
+        $token = \Auth::csrfToken();
         $this->assertEquals(64, strlen($token));
     }
 
     public function test_csrf_token_consistent_in_request(): void
     {
-        $t1 = \Security::csrfToken();
-        $t2 = \Security::csrfToken();
+        $t1 = \Auth::csrfToken();
+        $t2 = \Auth::csrfToken();
         $this->assertSame($t1, $t2);
     }
 
     public function test_csrf_verify_passes_correct_token(): void
     {
-        $token = \Security::csrfToken();
-        $this->assertTrue(\Security::verifyCsrf($token));
+        $token = \Auth::csrfToken();
+        $this->assertTrue(\Auth::verifyCsrf($token));
     }
 
     public function test_csrf_verify_fails_wrong_token(): void
     {
-        \Security::csrfToken();
-        $this->assertFalse(\Security::verifyCsrf('wrong'));
-        $this->assertFalse(\Security::verifyCsrf(''));
+        \Auth::csrfToken();
+        $this->assertFalse(\Auth::verifyCsrf('wrong'));
+        $this->assertFalse(\Auth::verifyCsrf(''));
     }
 
     // ── Headers injection ──────────────────────────
