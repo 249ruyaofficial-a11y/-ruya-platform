@@ -4,8 +4,10 @@
 // يُحمَّل تلقائياً بواسطة PHPUnit عند كل test run
 // =====================================================
 
-define('RUYA_ROOT', dirname(__DIR__));
-define('APP_ENV',   'testing');
+if (!defined('RUYA_ROOT')) define('RUYA_ROOT', dirname(__DIR__));
+// Let config/app.php define APP_ENV exactly once; default tests to testing.
+$_ENV['APP_ENV'] = $_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'testing');
+putenv('APP_ENV=' . $_ENV['APP_ENV']);
 
 // ─── Autoload ────────────────────────────────────────
 if (file_exists(RUYA_ROOT . '/vendor/autoload.php')) {
