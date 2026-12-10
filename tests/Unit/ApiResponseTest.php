@@ -18,7 +18,7 @@ class ApiResponseTest extends TestCase
         $encoded  = base64_encode(serialize($arguments));
         $methodLiteral = var_export($method, true);
         $autoloadLiteral = var_export($autoload, true);
-        $script = "require {$autoloadLiteral}; \\Ruya\\Http\\ApiResponse::{$methodLiteral}(...unserialize(base64_decode('{$encoded}')));";
+        $script = "require {$autoloadLiteral}; $method = {$methodLiteral}; \\Ruya\\Http\\ApiResponse::$method(...unserialize(base64_decode('{$encoded}')));";
 
         $process = proc_open(
             [PHP_BINARY, '-r', $script],
