@@ -55,5 +55,7 @@ jobs:
       # versions in CI. Production Docker builds remain blocked without a lock.
       - name: Resolve and install dependencies
         run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Audit resolved dependencies
+        run: composer audit --no-interaction
       - name: Run unit tests
         run: vendor/bin/phpunit --testsuite=Unit
