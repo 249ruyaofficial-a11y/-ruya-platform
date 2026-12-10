@@ -155,50 +155,72 @@ class TotpEngine
 
     public static function base32Encode(string $data): string
     {
-        $output   = '';
-        $dataLen  = strlen($data);
-        $i        = 0;
+        $output = '';
+        $buffer = 0;
+        $bitsLeft = 0;
 
-        while ($i < $dataLen) {
-            $b0 = ord($data[$i++]);
-            $b1 = $i < $dataLen ? ord($data[$i++]) : 0;
-            $b2 = $i < $dataLen ? ord($data[$i++]) : 0;
-            $b3 = $i < $dataLen ? ord($data[$i++]) : 0;
-            $b4 = $i < $dataLen ? ord($data[$i++]) : 0;
+        foreach (unpack('C*', $data) ?: [] as $byte) {
+            $buffer = ($buffer << 8) | $byte;
+            $bitsLeft += 8;
 
-            $output .= self::BASE32_CHARS[($b0 >> 3) & 0x1f]
-                     . self::BASE32_CHARS[(($b0 << 2) | ($b1 >> 6)) & 0x1f]
-                     . self::BASE32_CHARS[($b1 >> 1) & 0x1f]
-                     . self::BASE32_CHARS[(($b1 << 4) | ($b2 >> 4)) & 0x1f]
-                     . self::BASE32_CHARS[(($b2 << 1) | ($b3 >> 7)) & 0x1f]
-                     . self::BASE32_CHARS[($b3 >> 2) & 0x1f]
-                     . self::BASE32_CHARS[(($b3 << 3) | ($b4 >> 5)) & 0x1f]
-                     . self::BASE32_CHARS[$b4 & 0x1f];
+            while ($bitsLeft >= 5) {
+                $bitsLeft -= 5;
+                $output .= self::BASE32_CHARS[($buffer >> $bitsLeft) & 0x1f];
+            }
+
+            // Retain only unconsumed bits to keep the buffer bounded.
+            $buffer &= (1 << $bitsLeft) - 1;
         }
 
-        // Padding
-        $pad = (8 - strlen($output) % 8) % 8;
-        return $output . str_repeat('=', $pad);
+        if ($bitsLeft > 0) {
+            $output .= self::BASE32_CHARS[($buffer << (5 - $bitsLeft)) & 0x1f];
+        }
+
+        return $output . str_repeat('=', (8 - strlen($output) % 8) % 8);
     }
 
     public static function base32Decode(string $data): string
     {
-        $data    = strtoupper(rtrim($data, '='));
+        $data = strtoupper($data);
+        if ($data === '') return '';
+
+        // RFC 4648 permits padding only at the end and only in valid lengths.
+        if (!preg_match('/^[A-Z2-7]*={0,6}$/D', $data)) {
+            throw new \\InvalidArgumentException('Invalid Base32 alphabet or padding');
+        }
+
+        $unpadded = rtrim($data, '=');
+        $padding = strlen($data) - strlen($unpadded);
+        $remainder = strlen($unpadded) % 8;
+        $validRemainders = [0, 2, 4, 5, 7];
+        if (!in_array($remainder, $validRemainders, true)) {
+            throw new \\InvalidArgumentException('Invalid Base32 encoded length');
+        }
+
+        $expectedPadding = [0 => 0, 2 => 6, 4 => 4, 5 => 3, 7 => 1][$remainder];
+        if ($padding !== 0 && ($padding !== $expectedPadding || strlen($data) % 8 !== 0)) {
+            throw new \\InvalidArgumentException('Invalid Base32 padding');
+        }
+
         $charMap = array_flip(str_split(self::BASE32_CHARS));
-        $output  = '';
-        $buffer  = 0;
+        $output = '';
+        $buffer = 0;
         $bitsLeft = 0;
 
-        foreach (str_split($data) as $char) {
-            if (!isset($charMap[$char])) continue;
-            $buffer    = ($buffer << 5) | $charMap[$char];
+        foreach (str_split($unpadded) as $char) {
+            $buffer = ($buffer << 5) | $charMap[$char];
             $bitsLeft += 5;
             if ($bitsLeft >= 8) {
                 $bitsLeft -= 8;
-                $output   .= chr(($buffer >> $bitsLeft) & 0xff);
+                $output .= chr(($buffer >> $bitsLeft) & 0xff);
+                $buffer &= (1 << $bitsLeft) - 1;
             }
         }
 
+        // Unused trailing bits must be zero for canonical Base32.
+        if ($bitsLeft > 0 && $buffer !== 0) {
+            throw new \\InvalidArgumentException('Non-zero trailing Base32 padding bits');
+        }
+
         return $output;
-    }
-}
+    }}
