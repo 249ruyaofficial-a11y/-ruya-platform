@@ -16,9 +16,7 @@ require_once __DIR__ . '/ExamController.php';
 
 class ExamPageController extends BaseController
 {
-    private Database        $db;
     private ExamController  $examCtrl;
-    private int             $uid;
 
     public function __construct()
     {
