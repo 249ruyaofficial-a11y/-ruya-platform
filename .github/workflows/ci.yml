@@ -88,6 +88,16 @@ jobs:
         run: composer update --no-interaction --prefer-dist --no-progress
       - name: Audit resolved dependencies
         run: composer audit --no-interaction
+      - name: Apply database migrations to the isolated test database
+        env:
+          APP_ENV: testing
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_NAME: ruya_test
+          DB_USER: ruya_app
+          DB_PASS: ci_test_password_only
+          DB_SSLMODE: disable
+        run: php cli/migrate.php
       - name: Discover unit tests
         run: vendor/bin/phpunit --no-coverage --list-tests --testsuite=Unit
       - name: Run unit tests
