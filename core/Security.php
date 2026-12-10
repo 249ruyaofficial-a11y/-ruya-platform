@@ -209,7 +209,7 @@ class Security {
     public static function sanitizeString(string $input, int $maxLen = 255): string {
         $input = str_replace("\x00", '', $input);        // null bytes
         $input = strip_tags($input);                      // HTML/script tags
-        $input = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', '', $input); // control chars
+        $input = preg_replace('/[\x00-\x1F\x7F]/', '', $input); // control chars, including CR/LF header separators
         $input = trim($input);
         return mb_substr($input, 0, $maxLen, 'UTF-8');
     }
@@ -243,6 +243,26 @@ class Security {
     // Password Strength Validation
     // ===================================================
 
+    /**
+     * Get or create the per-session CSRF token.
+     */
+    public static function csrfToken(): string {
+        if (empty($_SESSION['_csrf_token']) || !is_string($_SESSION['_csrf_token'])) {
+            $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
+        }
+        return $_SESSION['_csrf_token'];
+    }
+
+    /**
+     * Verify a submitted CSRF token using constant-time comparison.
+     */
+    public static function verifyCsrf(?string $token): bool {
+        $known = $_SESSION['_csrf_token'] ?? '';
+        return is_string($known) && $known !== ''
+            && is_string($token) && $token !== ''
+            && hash_equals($known, $token);
+    }
+
     public static function validatePassword(string $password): array {
         $errors = [];
         if (strlen($password) < 8) {
@@ -250,6 +270,9 @@ class Security {
         }
         if (!preg_match('/[A-Z]/', $password)) {
             $errors[] = 'يجب أن تحتوي على حرف كبير واحد على الأقل';
+        }
+        if (!preg_match('/[a-z]/', $password)) {
+            $errors[] = 'يجب أن تحتوي على حرف صغير واحد على الأقل';
         }
         if (!preg_match('/[0-9]/', $password)) {
             $errors[] = 'يجب أن تحتوي على رقم واحد على الأقل';
