@@ -7,7 +7,6 @@ require_once __DIR__ . '/BaseController.php';
 
 class InstitutionController extends BaseController {
 
-    private int   $uid;
     private ?int  $instId  = null;
     private array $institution = [];
 
