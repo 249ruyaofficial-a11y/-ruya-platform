@@ -1,0 +1,36 @@
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+!.env.postgres.example
+!.env.migrate.example
+!.env.monitoring.example
+!.env.staging.example
+
+# Dependencies and generated files
+/vendor/
+/node_modules/
+/coverage/
+/.phpunit.cache/
+/phpunit-cache/
+/.phpunit.result.cache
+
+# Runtime data, logs, backups and uploads
+/storage/
+/logs/
+/backups/
+/var/
+/*.log
+
+# Local certificates and private keys
+/config/certs/
+/*.pem
+/*.key
+*.p12
+*.pfx
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
