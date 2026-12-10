@@ -25,7 +25,8 @@
       "Ruya\\": "src/",
       "Ruya\\Container\\": "src/Container/",
       "Ruya\\Monitoring\\": "src/Monitoring/",
-      "Ruya\\Auth\\": "src/Auth/"
+      "Ruya\\Auth\\": "src/Auth/",
+      "Ruya\\App\\Contracts\\": "app/Contracts/"
     },
     "files": [
       "core/helpers.php",
