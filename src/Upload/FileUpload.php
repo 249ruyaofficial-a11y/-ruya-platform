@@ -138,12 +138,6 @@ class FileUpload
             return;
         }
 
-        // 2. Verify it's a real upload (not a file path trick)
-        if (!is_uploaded_file($this->file['tmp_name'])) {
-            $this->errors[] = 'ملف غير صالح';
-            return;
-        }
-
         // 3. File size
         if ($this->file['size'] > $this->maxSize) {
             $this->errors[] = sprintf('حجم الملف (%s) يتجاوز الحد المسموح (%s)',
@@ -160,6 +154,13 @@ class FileUpload
         }
         if (!in_array($ext, $this->allowedExts)) {
             $this->errors[] = "نوع الملف '.{$ext}' غير مسموح. الأنواع المقبولة: " . implode(', ', $this->allowedExts);
+            return;
+        }
+
+        // Verify upload provenance before reading or inspecting the temporary file.
+        // Metadata-only checks above are safe and allow precise rejection reasons.
+        if (!is_uploaded_file($this->file['tmp_name'])) {
+            $this->errors[] = 'ملف غير صالح';
             return;
         }
 
