@@ -7,7 +7,6 @@ require_once __DIR__ . '/BaseController.php';
 
 class ParentController extends BaseController {
 
-    private int $uid;
     private int $instId;
 
     public function __construct() {
