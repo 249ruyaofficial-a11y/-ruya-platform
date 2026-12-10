@@ -17,10 +17,8 @@ require_once __DIR__ . '/../Services/CourseService.php';
 
 class CourseDetailController extends BaseController
 {
-    private Database                          $db;
     private CourseModel                       $courses;
     private \Ruya\App\Services\CourseService  $courseService;
-    private int                               $uid;
     private int                               $roleId;
 
     public function __construct()
