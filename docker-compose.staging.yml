@@ -1,0 +1,44 @@
+# =====================================================
+# docker-compose.staging.yml
+# بيئة Staging — نفس configs الـ production تماماً
+# مع بيانات مختلفة (staging DB, staging .env)
+#
+# الاستخدام:
+#   docker-compose -f docker-compose.yml -f docker-compose.staging.yml up -d
+# =====================================================
+
+version: '3.9'
+
+services:
+  app:
+    environment:
+      - APP_ENV=staging
+      - APP_DEBUG=false
+    env_file:
+      - .env.staging    # ← نسخة منفصلة من الـ env للـ staging
+    ports:
+      - "8080:80"       # منفذ مختلف عن production
+
+  worker:
+    environment:
+      - APP_ENV=staging
+    env_file:
+      - .env.staging
+
+  cron:
+    environment:
+      - APP_ENV=staging
+    env_file:
+      - .env.staging
+
+  db:
+    environment:
+      POSTGRES_DB:       ${STAGING_DB_NAME:-ruya_staging}
+      POSTGRES_USER:     ${DB_USER:-ruya_app}
+      POSTGRES_PASSWORD: ${DB_PASS}
+    volumes:
+      - pg_staging_data:/var/lib/postgresql/data
+      - ./ruya_v3.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+
+volumes:
+  pg_staging_data:    # بيانات Staging منفصلة عن production

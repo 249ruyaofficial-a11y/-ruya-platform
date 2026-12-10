@@ -1,0 +1,7 @@
+FROM postgres:16-alpine
+USER root
+RUN apk add --no-cache openssl
+COPY docker/postgres/entrypoint.sh /usr/local/bin/ruya-postgres-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/ruya-postgres-entrypoint.sh
+ENTRYPOINT ["/usr/local/bin/ruya-postgres-entrypoint.sh"]
+CMD ["postgres"]

@@ -1,0 +1,31 @@
+# =====================================================
+# Ruya Platform — Cron Jobs
+# يُشغَّل في cron container فقط (منفصل عن queue worker)
+# =====================================================
+
+# Refresh Materialized Views كل 5 دقائق (CONCURRENTLY لمنع lock)
+*/5 * * * * /usr/local/bin/php /var/www/ruya/cli/worker.php refresh-mv >> /var/www/ruya/storage/logs/cron.log 2>&1
+
+# تنظيف السجلات والبيانات المنتهية — يومياً الساعة 2 صباحاً
+0 2 * * * /usr/local/bin/php /var/www/ruya/cli/worker.php cleanup >> /var/www/ruya/storage/logs/cleanup.log 2>&1
+
+# ─── Backup Scheduler ──────────────────────────────────
+# Database: يومياً الساعة 2 صباحاً
+0 2 * * * /usr/local/bin/php /var/www/ruya/cli/backup.php db >> /var/www/ruya/storage/logs/backup.log 2>&1
+
+# Uploads: أسبوعياً (الأحد الساعة 3 صباحاً)
+0 3 * * 0 /usr/local/bin/php /var/www/ruya/cli/backup.php uploads >> /var/www/ruya/storage/logs/backup.log 2>&1
+
+# تنظيف النسخ المنتهية: يومياً الساعة 4 صباحاً
+0 4 * * * /usr/local/bin/php /var/www/ruya/cli/backup.php clean >> /dev/null 2>&1
+
+# Rate Limiter cleanup — كل ساعة
+0 * * * * /usr/local/bin/php -r "define('RUYA_ROOT','/var/www/ruya'); require '/var/www/ruya/bootstrap.php'; RateLimiter::cleanup();" >> /dev/null 2>&1
+
+# Health check ping — كل 10 دقائق
+*/10 * * * * curl -sf http://app/api/v1/health >> /dev/null 2>&1
+
+# Migrations are an explicit deployment step after backup; never run them on a timer.
+
+# ملاحظة: لا تضع هنا أي queue processing
+# القائمة تُعالَج حصراً بواسطة: ruya_worker container

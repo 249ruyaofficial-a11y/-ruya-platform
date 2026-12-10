@@ -1,0 +1,10 @@
+{"title":"Ruya Platform","uid":"ruya-main","panels":[
+  {"title":"Active Users","type":"stat","targets":[{"expr":"ruya_active_users"}]},
+  {"title":"Queue Depth","type":"graph","targets":[{"expr":"ruya_queue_pending + ruya_redis_queue_depth"}]},
+  {"title":"DB Cache Hit %","type":"gauge","targets":[{"expr":"ruya_db_cache_hit_ratio"}]},
+  {"title":"Backup Failed 24h","type":"stat","targets":[{"expr":"ruya_backup_failed_24h"}]},
+  {"title":"Critical Events 1h","type":"stat","targets":[{"expr":"ruya_audit_critical_1h"}]},
+  {"title":"Login Failures 1h","type":"stat","targets":[{"expr":"ruya_audit_login_fail_1h"}]},
+  {"title":"Unread Notifications","type":"stat","targets":[{"expr":"ruya_unread_notifications"}]},
+  {"title":"PHP Memory MB","type":"graph","targets":[{"expr":"ruya_php_memory_mb"}]}
+]}

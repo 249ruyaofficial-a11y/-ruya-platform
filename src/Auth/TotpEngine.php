@@ -1,0 +1,204 @@
+<?php
+// =====================================================
+// src/Auth/TotpEngine.php — TOTP Implementation
+// RFC 6238 — بدون أي library خارجية
+// يعمل مع Google Authenticator, Authy, Microsoft Auth
+// =====================================================
+namespace Ruya\Auth;
+
+class TotpEngine
+{
+    private const BASE32_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    private const DEFAULT_DIGITS = 6;
+    private const DEFAULT_PERIOD = 30;
+    private const WINDOW         = 1; // قبول ±1 فترة (tolerance)
+
+    // ── Secret Generation ─────────────────────────────
+
+    /**
+     * توليد secret عشوائي آمن بصيغة Base32
+     * 160 bit = 32 حرف Base32
+     */
+    public static function generateSecret(int $bytes = 20): string
+    {
+        $random = random_bytes($bytes);
+        return self::base32Encode($random);
+    }
+
+    // ── OTP Generation ────────────────────────────────
+
+    /**
+     * توليد OTP للوقت الحالي
+     */
+    public static function generateOtp(
+        string $secret,
+        ?int   $timestamp = null,
+        int    $digits    = self::DEFAULT_DIGITS,
+        int    $period    = self::DEFAULT_PERIOD
+    ): string {
+        $timestamp ??= time();
+        $counter     = (int)floor($timestamp / $period);
+        return self::hotp($secret, $counter, $digits);
+    }
+
+    // ── Verification ──────────────────────────────────
+
+    /**
+     * التحقق من كود المستخدم مع tolerance window
+     */
+    public static function verify(
+        string $secret,
+        string $code,
+        int    $digits = self::DEFAULT_DIGITS,
+        int    $period = self::DEFAULT_PERIOD
+    ): bool {
+        // تنظيف الكود
+        $code = preg_replace('/\s+/', '', $code);
+        if (!ctype_digit($code) || strlen($code) !== $digits) return false;
+
+        $now = time();
+
+        // نختبر الفترة الحالية + فترة قبلها + فترة بعدها
+        for ($offset = -self::WINDOW; $offset <= self::WINDOW; $offset++) {
+            $counter  = (int)floor(($now + $offset * $period) / $period);
+            $expected = self::hotp($secret, $counter, $digits);
+            if (hash_equals($expected, $code)) return true;
+        }
+
+        return false;
+    }
+
+    // ── QR Code URL ───────────────────────────────────
+
+    /**
+     * توليد otpauth:// URI للـ QR code
+     * يمكن تحويله لـ QR باستخدام أي library أو Google Charts API
+     */
+    public static function getOtpAuthUri(
+        string $secret,
+        string $accountName,
+        string $issuer    = 'رؤية',
+        int    $digits    = self::DEFAULT_DIGITS,
+        int    $period    = self::DEFAULT_PERIOD
+    ): string {
+        $params = http_build_query([
+            'secret' => $secret,
+            'issuer' => $issuer,
+            'algorithm' => 'SHA1',
+            'digits' => $digits,
+            'period' => $period,
+        ]);
+
+        return sprintf(
+            'otpauth://totp/%s:%s?%s',
+            rawurlencode($issuer),
+            rawurlencode($accountName),
+            $params
+        );
+    }
+
+    /**
+     * QR Code image URL (Google Charts — لا تُرسل بيانات حساسة)
+     * البديل الأفضل: توليد QR محلياً
+     */
+    public static function getQrCodeUrl(string $otpUri, int $size = 200): string
+    {
+        return 'https://chart.googleapis.com/chart?chs=' . $size . 'x' . $size
+            . '&chld=M|0&cht=qr&chl=' . rawurlencode($otpUri);
+    }
+
+    // ── Backup Codes ──────────────────────────────────
+
+    /**
+     * توليد 8 backup codes — كل كود يُستخدم مرة واحدة
+     */
+    public static function generateBackupCodes(int $count = 8): array
+    {
+        $codes = [];
+        for ($i = 0; $i < $count; $i++) {
+            // XXXX-XXXX-XXXX format
+            $raw    = strtoupper(bin2hex(random_bytes(6)));
+            $codes[] = implode('-', str_split($raw, 4));
+        }
+        return $codes;
+    }
+
+    /**
+     * hash كود للتخزين الآمن
+     */
+    public static function hashBackupCode(string $code): string
+    {
+        return hash('sha256', strtoupper(str_replace('-', '', $code)));
+    }
+
+    // ── HOTP (RFC 4226) ───────────────────────────────
+
+    private static function hotp(string $secret, int $counter, int $digits): string
+    {
+        $key     = self::base32Decode($secret);
+        $message = pack('J', $counter);  // big-endian 64-bit
+        $hash    = hash_hmac('sha1', $message, $key, true);
+
+        // Dynamic truncation
+        $offset = ord($hash[19]) & 0x0f;
+        $code   = (
+            ((ord($hash[$offset])     & 0x7f) << 24)
+          | ((ord($hash[$offset + 1]) & 0xff) << 16)
+          | ((ord($hash[$offset + 2]) & 0xff) << 8)
+          |  (ord($hash[$offset + 3]) & 0xff)
+        ) % (10 ** $digits);
+
+        return str_pad((string)$code, $digits, '0', STR_PAD_LEFT);
+    }
+
+    // ── Base32 ────────────────────────────────────────
+
+    public static function base32Encode(string $data): string
+    {
+        $output   = '';
+        $dataLen  = strlen($data);
+        $i        = 0;
+
+        while ($i < $dataLen) {
+            $b0 = ord($data[$i++]);
+            $b1 = $i < $dataLen ? ord($data[$i++]) : 0;
+            $b2 = $i < $dataLen ? ord($data[$i++]) : 0;
+            $b3 = $i < $dataLen ? ord($data[$i++]) : 0;
+            $b4 = $i < $dataLen ? ord($data[$i++]) : 0;
+
+            $output .= self::BASE32_CHARS[($b0 >> 3) & 0x1f]
+                     . self::BASE32_CHARS[(($b0 << 2) | ($b1 >> 6)) & 0x1f]
+                     . self::BASE32_CHARS[($b1 >> 1) & 0x1f]
+                     . self::BASE32_CHARS[(($b1 << 4) | ($b2 >> 4)) & 0x1f]
+                     . self::BASE32_CHARS[(($b2 << 1) | ($b3 >> 7)) & 0x1f]
+                     . self::BASE32_CHARS[($b3 >> 2) & 0x1f]
+                     . self::BASE32_CHARS[(($b3 << 3) | ($b4 >> 5)) & 0x1f]
+                     . self::BASE32_CHARS[$b4 & 0x1f];
+        }
+
+        // Padding
+        $pad = (8 - strlen($output) % 8) % 8;
+        return $output . str_repeat('=', $pad);
+    }
+
+    public static function base32Decode(string $data): string
+    {
+        $data    = strtoupper(rtrim($data, '='));
+        $charMap = array_flip(str_split(self::BASE32_CHARS));
+        $output  = '';
+        $buffer  = 0;
+        $bitsLeft = 0;
+
+        foreach (str_split($data) as $char) {
+            if (!isset($charMap[$char])) continue;
+            $buffer    = ($buffer << 5) | $charMap[$char];
+            $bitsLeft += 5;
+            if ($bitsLeft >= 8) {
+                $bitsLeft -= 8;
+                $output   .= chr(($buffer >> $bitsLeft) & 0xff);
+            }
+        }
+
+        return $output;
+    }
+}

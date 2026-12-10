@@ -1,0 +1,18 @@
+# =====================================================
+# docker/prometheus.yml — Prometheus Configuration
+# =====================================================
+global:
+  scrape_interval: 30s
+  evaluation_interval: 30s
+
+scrape_configs:
+  - job_name: 'ruya_platform'
+    metrics_path: '/api/v1/metrics'
+    scheme: http
+    bearer_token: '${METRICS_TOKEN}'
+    static_configs:
+      - targets: ['app:80']
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: instance
+        replacement: ruya-production

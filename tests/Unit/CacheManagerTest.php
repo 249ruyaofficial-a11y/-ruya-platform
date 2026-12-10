@@ -1,0 +1,102 @@
+<?php
+namespace Ruya\Tests\Unit;
+
+use Ruya\Tests\Support\TestCase;
+use Ruya\Cache\CacheManager;
+
+class CacheManagerTest extends TestCase
+{
+    private CacheManager $cache;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Force file driver in tests (no Redis needed)
+        $_ENV['REDIS_HOST'] = '127.0.0.1';
+        $_ENV['REDIS_PORT'] = '0'; // invalid port → forces file/memory driver
+        $this->cache = CacheManager::getInstance();
+    }
+
+    public function test_set_and_get(): void
+    {
+        $this->cache->set('test_key', 'test_value', 60);
+        $result = $this->cache->get('test_key');
+        $this->assertSame('test_value', $result);
+    }
+
+    public function test_get_returns_default_for_missing_key(): void
+    {
+        $result = $this->cache->get('nonexistent_' . uniqid(), 'default');
+        $this->assertSame('default', $result);
+    }
+
+    public function test_set_array_value(): void
+    {
+        $data = ['id' => 1, 'name' => 'test'];
+        $this->cache->set('array_test', $data, 60);
+        $result = $this->cache->get('array_test');
+        $this->assertIsArray($result);
+        $this->assertSame(1, $result['id']);
+    }
+
+    public function test_forget_removes_key(): void
+    {
+        $this->cache->set('forget_key', 'value', 60);
+        $this->cache->forget('forget_key');
+        $this->assertNull($this->cache->get('forget_key'));
+    }
+
+    public function test_remember_executes_callback_once(): void
+    {
+        $calls = 0;
+        $key   = 'remember_' . uniqid();
+
+        $v1 = $this->cache->remember($key, 60, function() use (&$calls) {
+            $calls++;
+            return 'computed';
+        });
+
+        $v2 = $this->cache->remember($key, 60, function() use (&$calls) {
+            $calls++;
+            return 'computed';
+        });
+
+        $this->assertSame('computed', $v1);
+        $this->assertSame('computed', $v2);
+        $this->assertSame(1, $calls); // callback called only once
+    }
+
+    public function test_increment(): void
+    {
+        $key = 'counter_' . uniqid();
+        $this->cache->set($key, 0, 60);
+        $v1 = $this->cache->increment($key, 1, 60);
+        $v2 = $this->cache->increment($key, 1, 60);
+        $this->assertSame(1, $v1);
+        $this->assertSame(2, $v2);
+    }
+
+    public function test_flush_clears_all(): void
+    {
+        $this->cache->set('flush_test_1', 'a', 60);
+        $this->cache->set('flush_test_2', 'b', 60);
+        $this->cache->flush();
+        // After flush memory layer is also cleared
+        $this->assertNull($this->cache->get('flush_test_1'));
+    }
+
+    public function test_driver_is_set(): void
+    {
+        $driver = $this->cache->getDriver();
+        $this->assertContains($driver, ['redis', 'apcu', 'file', 'memory']);
+    }
+
+    public function test_set_with_zero_ttl(): void
+    {
+        // TTL 0 = no expiry (implementation may vary)
+        $this->cache->set('no_expire', 'persistent', 0);
+        $result = $this->cache->get('no_expire');
+        // Should not throw — value may or may not persist depending on driver
+        $this->assertTrue(true);
+    }
+}

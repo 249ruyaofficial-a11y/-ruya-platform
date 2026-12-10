@@ -1,0 +1,27 @@
+parameters:
+    level: 5
+    paths:
+        - core
+        - app
+        - src
+
+    bootstrapFiles:
+        - tests/bootstrap.php
+
+    excludePaths:
+        - vendor
+        - tests
+        - core/aliases.php
+
+    ignoreErrors:
+        - '#Class [A-Za-z\\]+Interface not found#'
+        - '#Class [A-Za-z]+ not found#'
+        - '#Undefined variable: \$(stats|msgType|msgText|notifCount|active_tab|uid|pageTitle|pageLabel)#'
+        - '#Function [a-z_]+ not found#'
+        # Container auto-wiring يستخدم Reflection — PHPStan لا يفهم هذا
+        - '#Call to an undefined method ReflectionClass::newInstanceWithoutConstructor#'
+
+    checkMissingIterableValueType: false
+    checkGenericClassInNonGenericObjectType: false
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false

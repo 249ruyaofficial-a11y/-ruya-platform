@@ -1,0 +1,89 @@
+#!/usr/bin/env php
+<?php
+// =====================================================
+// artisan — CLI tool for Ruya Platform
+// Usage: php artisan <command> [args]
+// =====================================================
+
+define('RUYA_ROOT', __DIR__);
+define('APP_BASE_PATH', '');
+
+if (!isset($argv[1])) {
+    echo "Usage: php artisan <command>\n\n";
+    echo "Available commands:\n";
+    echo "  queue:work [--limit=10]    Process pending jobs\n";
+    echo "  cache:clear                Clear all cache\n";
+    echo "  migrate                    Run pending migrations\n";
+    echo "  db:check                   Test DB connection\n";
+    echo "  security:check             Run security checks\n";
+    exit(0);
+}
+
+require_once __DIR__ . '/bootstrap.php';
+
+$command = $argv[1];
+$options = array_slice($argv, 2);
+
+function getOption(array $opts, string $key, mixed $default = null): mixed
+{
+    foreach ($opts as $o) {
+        if (str_starts_with($o, "--{$key}=")) {
+            return substr($o, strlen("--{$key}="));
+        }
+    }
+    return $default;
+}
+
+switch ($command) {
+    case 'queue:work':
+        $limit = (int)getOption($options, 'limit', 10);
+        echo "[" . date('Y-m-d H:i:s') . "] Processing up to {$limit} jobs...\n";
+        require_once __DIR__ . '/src/Queue/JobQueue.php';
+        // Use class_alias if needed
+        $results = \Ruya\Queue\JobQueue::work($limit);
+        echo "Done: {$results['processed']} processed, {$results['failed']} failed\n";
+        break;
+
+    case 'cache:clear':
+        echo "Clearing cache...\n";
+        $cacheDir = RUYA_ROOT . '/storage/cache/';
+        $count = 0;
+        foreach (glob($cacheDir . '*.cache') ?: [] as $f) {
+            unlink($f);
+            $count++;
+        }
+        echo "Cleared {$count} cache files\n";
+        break;
+
+    case 'db:check':
+        try {
+            $db  = Database::getInstance();
+            $row = $db->fetchOne("SELECT version()");
+            echo "DB OK: " . ($row['version'] ?? 'connected') . "\n";
+        } catch (Throwable $e) {
+            echo "DB Error: " . $e->getMessage() . "\n";
+            exit(1);
+        }
+        break;
+
+    case 'migrate':
+        // يستخدم Migration Runner الرسمي مع tracking
+        passthru('php ' . RUYA_ROOT . '/cli/migrate.php ' . implode(' ', $options));
+        break;
+
+    case 'security:check':
+        echo "=== Security Check ===\n";
+        echo (APP_HTTPS            ? "✓" : "✗") . " HTTPS enabled\n";
+        echo (APP_ENV==='production'? "✓" : "⚠") . " Environment: " . APP_ENV . "\n";
+        echo (DB_SSLMODE!=='disable'? "✓" : "✗") . " DB SSL: " . DB_SSLMODE . "\n";
+        echo (DB_PASS               ? "✓" : "✗") . " DB password set\n";
+        echo (RUYA_API_SECRET_RAW   ? "✓" : "✗") . " API secret set\n";
+        echo (SESSION_SECRET        ? "✓" : "✗") . " Session secret set\n";
+        $origins = ALLOWED_ORIGINS;
+        echo (in_array('*', $origins)? "⚠ CORS: * (open)" : "✓ CORS restricted") . "\n";
+        break;
+
+    default:
+        echo "Unknown command: {$command}\n";
+        exit(1);
+}

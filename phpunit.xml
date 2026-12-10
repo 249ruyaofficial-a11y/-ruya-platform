@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/bootstrap.php"
+         colors="true"
+         stopOnFailure="false"
+         failOnRisky="false"
+         displayDetailsOnTestsThatTriggerErrors="true"
+         displayDetailsOnTestsThatTriggerWarnings="true">
+
+    <testsuites>
+        <testsuite name="Unit">
+            <directory>tests/Unit</directory>
+        </testsuite>
+        <testsuite name="Feature">
+            <directory>tests/Feature</directory>
+        </testsuite>
+        <testsuite name="All">
+            <directory>tests/Unit</directory>
+            <directory>tests/Feature</directory>
+        </testsuite>
+    </testsuites>
+
+    <source>
+        <include>
+            <directory suffix=".php">app</directory>
+            <directory suffix=".php">core</directory>
+            <directory suffix=".php">src</directory>
+        </include>
+        <exclude>
+            <directory>vendor</directory>
+            <directory>tests</directory>
+        </exclude>
+    </source>
+
+    <coverage>
+        <report>
+            <clover outputFile="coverage/clover.xml"/>
+            <text outputFile="php://stdout" showOnlySummary="true"/>
+        </report>
+    </coverage>
+
+    <php>
+        <env name="APP_ENV"         value="testing"/>
+        <env name="APP_HTTPS"       value="false"/>
+        <env name="DB_HOST"         value="localhost"/>
+        <env name="DB_PORT"         value="5432"/>
+        <env name="DB_NAME"         value="ruya_test"/>
+        <env name="DB_USER"         value="ruya_app"/>
+        <env name="DB_PASS"         value="ci_test_password_only"/>
+        <env name="DB_SSLMODE"      value="disable"/>
+        <env name="REDIS_HOST"      value="127.0.0.1"/>
+        <env name="REDIS_PORT"      value="6379"/>
+        <env name="REDIS_PASSWORD"  value=""/>
+        <env name="UPLOAD_DIR"      value="/tmp/ruya_test_uploads/"/>
+        <env name="SESSION_SECRET"  value="test_session_secret_64chars_placeholder_00000000000000000"/>
+        <env name="RUYA_API_SECRET" value="test_api_secret_placeholder_000000000000000000000000000000"/>
+        <env name="SENTRY_DSN"      value=""/>
+        <ini name="error_reporting" value="E_ALL"/>
+        <ini name="display_errors"  value="1"/>
+        <ini name="apc.enable_cli"  value="1"/>
+    </php>
+</phpunit>
