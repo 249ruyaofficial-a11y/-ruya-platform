@@ -48,7 +48,7 @@ class TotpEngineTest extends TestCase
 
     public function test_base32_rejects_non_canonical_trailing_bits(): void
     {
-        $this->expectException(\\InvalidArgumentException::class);
+        $this->expectException(\InvalidArgumentException::class);
         TotpEngine::base32Decode('MZXW7===');
     }
 
