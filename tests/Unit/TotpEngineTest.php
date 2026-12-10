@@ -32,6 +32,26 @@ class TotpEngineTest extends TestCase
         $this->assertSame($original, $decoded);
     }
 
+    public function test_base32_matches_rfc4648_known_vector(): void
+    {
+        $this->assertSame('MZXW6===', TotpEngine::base32Encode('foo'));
+        $this->assertSame('foo', TotpEngine::base32Decode('MZXW6==='));
+    }
+
+    public function test_base32_round_trip_preserves_binary_lengths(): void
+    {
+        foreach (range(1, 40) as $length) {
+            $bytes = random_bytes($length);
+            $this->assertSame($bytes, TotpEngine::base32Decode(TotpEngine::base32Encode($bytes)));
+        }
+    }
+
+    public function test_base32_rejects_non_canonical_trailing_bits(): void
+    {
+        $this->expectException(\\InvalidArgumentException::class);
+        TotpEngine::base32Decode('MZXW7===');
+    }
+
     public function test_base32_decode_ignores_padding(): void
     {
         $data    = random_bytes(10);
