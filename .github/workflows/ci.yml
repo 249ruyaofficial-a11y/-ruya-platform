@@ -1,0 +1,59 @@
+name: Ruya Platform CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ruya-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-lint:
+    name: PHP syntax and configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+      - name: Validate Composer manifest
+        run: composer validate --no-check-lock --no-check-publish
+      - name: Lint all PHP files
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            php -l "$file"
+          done < <(find . -path './vendor' -prune -o -name '*.php' -type f -print0)
+      - name: Check shell scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          find docker cli tests -type f \( -name '*.sh' -o -name '*.bash' \) -print0 |
+            while IFS= read -r -d '' file; do
+              bash -n "$file"
+            done
+
+  unit-tests:
+    name: PHPUnit unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, pgsql, pdo_pgsql, gd, zip, curl
+          coverage: none
+      # Until composer.lock is committed, resolve the declared compatible
+      # versions in CI. Production Docker builds remain blocked without a lock.
+      - name: Resolve and install dependencies
+        run: composer update --no-interaction --prefer-dist --no-progress
+      - name: Run unit tests
+        run: vendor/bin/phpunit --testsuite=Unit
