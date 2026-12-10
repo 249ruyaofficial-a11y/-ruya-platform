@@ -10,8 +10,6 @@ class AdminController extends BaseController {
 
     private UserModel   $users;
     private CourseModel $courses;
-    private Database    $db;
-    private int         $uid;
     private bool        $isOwner;
 
     public function __construct() {
