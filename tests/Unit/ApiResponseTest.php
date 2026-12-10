@@ -16,9 +16,9 @@ class ApiResponseTest extends TestCase
         // Exercise it in a child PHP process so the PHPUnit runner survives.
         $autoload = RUYA_ROOT . '/vendor/autoload.php';
         $encoded  = base64_encode(serialize($arguments));
-        $methodLiteral = var_export($method, true);
+        $methodLiteral = base64_encode($method);
         $autoloadLiteral = var_export($autoload, true);
-        $script = "require {$autoloadLiteral}; $method = {$methodLiteral}; \\Ruya\\Http\\ApiResponse::$method(...unserialize(base64_decode('{$encoded}')));";
+        $script = "require {$autoloadLiteral}; call_user_func_array([\\Ruya\\Http\\ApiResponse::class, base64_decode('{$methodLiteral}')], unserialize(base64_decode('{$encoded}')));";
 
         $process = proc_open(
             [PHP_BINARY, '-r', $script],
