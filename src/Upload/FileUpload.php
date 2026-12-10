@@ -81,7 +81,8 @@ class FileUpload
         "<?php",              // PHP
         "<?=",                // PHP short tag
         "<script",            // JavaScript
-        "PK",                 // ZIP (allowed separately — يتم فحصه بشكل مختلف)
+        // ZIP signatures are validated against the declared extension/MIME below;
+        // office documents (docx/xlsx/pptx) are ZIP containers too.
     ];
 
     private function __construct(
