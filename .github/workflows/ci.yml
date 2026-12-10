@@ -45,6 +45,19 @@ jobs:
     name: PHPUnit unit tests
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_admin_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       redis:
         image: redis:7.4-alpine
         ports:
@@ -63,6 +76,14 @@ jobs:
           coverage: none
       # Until composer.lock is committed, resolve the declared compatible
       # versions in CI. Production Docker builds remain blocked without a lock.
+      - name: Create least-privilege test database role
+        env:
+          PGPASSWORD: ci_postgres_admin_password
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE ruya_app LOGIN PASSWORD 'ci_test_password_only';
+          CREATE DATABASE ruya_test OWNER ruya_app;
+          SQL
       - name: Resolve and install dependencies
         run: composer update --no-interaction --prefer-dist --no-progress
       - name: Audit resolved dependencies
