@@ -44,12 +44,22 @@ jobs:
   unit-tests:
     name: PHPUnit unit tests
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
-          extensions: mbstring, pgsql, pdo_pgsql, gd, zip, curl
+          extensions: mbstring, pgsql, pdo_pgsql, gd, zip, curl, redis
           coverage: none
       # Until composer.lock is committed, resolve the declared compatible
       # versions in CI. Production Docker builds remain blocked without a lock.
