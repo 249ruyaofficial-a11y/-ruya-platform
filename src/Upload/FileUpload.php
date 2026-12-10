@@ -94,7 +94,9 @@ class FileUpload
         $this->file         = $file;
         $this->allowedExts  = array_map('strtolower', $allowedExts);
         $this->maxSize      = $maxSize;
-        $this->storagePath  = defined('RUYA_ROOT') ? RUYA_ROOT . '/storage/uploads' : '/tmp';
+        $this->storagePath  = defined('UPLOAD_DIR')
+            ? rtrim(UPLOAD_DIR, '/')
+            : (defined('RUYA_ROOT') ? RUYA_ROOT . '/storage/uploads' : '/tmp');
 
         // Build allowed mimes from ext map if not explicitly provided
         $this->allowedMimes = $allowedMimes ?: array_filter(
