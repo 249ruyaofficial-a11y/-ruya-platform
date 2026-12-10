@@ -9,8 +9,6 @@ require_once __DIR__ . '/../Models/ExamModel.php';
 class ExamController extends BaseController {
 
     private ExamModel $exams;
-    private Database  $db;
-    private int       $uid;
     private int       $roleId;
 
     public function __construct() {
