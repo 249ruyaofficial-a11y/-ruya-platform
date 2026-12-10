@@ -10,8 +10,6 @@ require_once __DIR__ . '/../Services/CourseService.php';
 class TeacherController extends BaseController {
 
     private CourseModel                       $courses;
-    private Database                          $db;
-    private int                               $uid;
     private int                               $instId;
     private \Ruya\App\Services\CourseService  $courseService;
 
