@@ -32,6 +32,7 @@ class AuditRepositoryTest extends TestCase
 
     public function test_non_owner_is_scoped_to_own_institution_regardless_of_filter(): void
     {
+        $_SESSION['user_id']        = 101;
         $_SESSION['role_id']        = ROLE_INSTITUTION;
         $_SESSION['institution_id'] = 7;
         $result = $this->build(['institution_id' => 999]);
@@ -41,6 +42,7 @@ class AuditRepositoryTest extends TestCase
 
     public function test_owner_may_filter_to_a_specific_institution(): void
     {
+        $_SESSION['user_id']        = 1;
         $_SESSION['role_id']        = ROLE_OWNER;
         $_SESSION['institution_id'] = 0;
         $result = $this->build(['institution_id' => 42]);
@@ -57,6 +59,7 @@ class AuditRepositoryTest extends TestCase
 
     public function test_admin_is_unrestricted_same_as_owner(): void
     {
+        $_SESSION['user_id']        = 2;
         $_SESSION['role_id']        = ROLE_ADMIN;
         $_SESSION['institution_id'] = 7;
         $result = $this->build(['institution_id' => 999]);
