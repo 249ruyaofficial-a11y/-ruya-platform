@@ -158,8 +158,8 @@ class TenantContextEstablishmentTest extends TestCase
         $parent = file_get_contents(RUYA_ROOT . '/app/Controllers/ParentController.php');
         $this->assertStringContainsString('TenantContext::require()', $student);
         $this->assertStringContainsString('assertChild', $parent);
-        $this->assertStringContainsString("institution_id=? AND role_in_inst='parent'", $parent);
-        $this->assertStringContainsString("role_in_inst='student'", $parent);
+        $this->assertStringContainsString("institution_id=? AND piu.role_in_inst='parent'", $parent);
+        $this->assertStringContainsString("siu.institution_id=piu.institution_id AND siu.role_in_inst='student'", $parent);
     }
 
     public function test_teacher_notes_have_a_tenant_column_and_tenant_scoped_reads(): void
