@@ -243,26 +243,6 @@ class Security {
     // Password Strength Validation
     // ===================================================
 
-    /**
-     * Get or create the per-session CSRF token.
-     */
-    public static function csrfToken(): string {
-        if (empty($_SESSION['_csrf_token']) || !is_string($_SESSION['_csrf_token'])) {
-            $_SESSION['_csrf_token'] = bin2hex(random_bytes(32));
-        }
-        return $_SESSION['_csrf_token'];
-    }
-
-    /**
-     * Verify a submitted CSRF token using constant-time comparison.
-     */
-    public static function verifyCsrf(?string $token): bool {
-        $known = $_SESSION['_csrf_token'] ?? '';
-        return is_string($known) && $known !== ''
-            && is_string($token) && $token !== ''
-            && hash_equals($known, $token);
-    }
-
     public static function validatePassword(string $password): array {
         $errors = [];
         if (strlen($password) < 8) {
