@@ -19,10 +19,8 @@
   "autoload": {
     "psr-4": {
       "Ruya\\Core\\": "core/",
-      "Ruya\\App\\Controllers\\": "app/Controllers/",
       "Ruya\\App\\Repositories\\": "app/Repositories/",
       "Ruya\\App\\Services\\": "app/Services/",
-      "Ruya\\App\\Models\\": "app/Models/",
       "Ruya\\Events\\": "src/Events/",
       "Ruya\\": "src/",
       "Ruya\\Container\\": "src/Container/",
@@ -33,6 +31,10 @@
       "core/helpers.php",
       "core/aliases.php",
       "core/EventDispatcher.php"
+    ],
+    "classmap": [
+      "app/Controllers/",
+      "app/Models/"
     ]
   },
   "autoload-dev": {
