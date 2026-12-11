@@ -112,6 +112,9 @@ class Database {
     private const STICKY_SECONDS = 5.0;
 
     private function selectConnection(string $sql): \PDO {
+        if ($this->conn->inTransaction()) {
+            return $this->conn;
+        }
         $verb = strtoupper(substr(ltrim($sql), 0, 6));
 
         // Write operations → primary دائماً + تفعيل sticky
@@ -230,6 +233,70 @@ class Database {
     }
 
     /**
+     * Apply transaction-local tenant identity to the exact connection that
+     * executes the statement (primary or read replica). Standalone statements
+     * use a short transaction; an active transaction cannot switch context.
+     */
+    private function withTenantContext(\PDO $pdo, callable $operation): mixed
+    {
+        $tenantId = '';
+        $bypass = 'off';
+        try {
+            $resolvedTenant = \Ruya\Tenant\TenantContext::id();
+            if ($resolvedTenant === null) {
+                $bypass = 'on';
+            } else {
+                $tenantId = (string)$resolvedTenant;
+            }
+        } catch (\RuntimeException) {
+            // Anonymous or unestablished contexts receive no tenant visibility.
+        }
+
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            if (!$ownsTransaction) {
+                $state = $pdo->query(
+                    "SELECT current_setting('ruya.context_set', true) AS context_set,
+                            current_setting('ruya.tenant_id', true) AS tenant_id,
+                            current_setting('ruya.tenant_bypass', true) AS tenant_bypass,
+                            current_setting('ruya.user_id', true) AS user_id"
+                )->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+                if (($state['context_set'] ?? '') === '1'
+                    && (($state['tenant_id'] ?? '') !== $tenantId
+                        || ($state['tenant_bypass'] ?? 'off') !== $bypass
+                        || (int)($state['user_id'] ?? 0) !== $userId)) {
+                    throw new \LogicException('A database transaction cannot change tenant or user context');
+                }
+            }
+
+            $context = $pdo->prepare(
+                "SELECT set_config('ruya.tenant_id', ?, true),
+                        set_config('ruya.tenant_bypass', ?, true),
+                        set_config('ruya.user_id', ?, true),
+                        set_config('ruya.context_set', '1', true)"
+            );
+            $context->execute([$tenantId, $bypass, (string)$userId]);
+
+            $result = $operation();
+            if ($ownsTransaction) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\Throwable $e) {
+            if ($ownsTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * تنفيذ استعلام مع تسجيل الاستعلامات البطيئة.
      * API متوافق مع النسخة القديمة: query(sql, types, ...$params)
      *
@@ -276,14 +343,16 @@ class Database {
         }
 
         try {
-            if (empty($params)) {
-                $stmt = $this->selectConnection($sql)->query($sql);
-            } else {
-                $pdo  = $this->selectConnection($sql);
-                $stmt = $pdo->prepare($sql);
-                $this->bindParams($stmt, $types, $params);
-                $stmt->execute();
-            }
+            $pdo = $this->selectConnection($sql);
+            $stmt = $this->withTenantContext($pdo, function () use ($pdo, $sql, $types, $params) {
+                if (empty($params)) {
+                    return $pdo->query($sql);
+                }
+                $statement = $pdo->prepare($sql);
+                $this->bindParams($statement, $types, $params);
+                $statement->execute();
+                return $statement;
+            });
         } catch (\PDOException $e) {
             if (APP_ENV !== 'production') {
                 Logger::error('Query failed', [
@@ -319,10 +388,38 @@ class Database {
     }
 
     /**
+     * Cache identity must include the effective tenant and user. RLS results
+     * can differ even when SQL and bound parameters are identical.
+     */
+    private function cacheScopeKey(): string
+    {
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $roleId = (int)($_SESSION['role_id'] ?? 0);
+
+        try {
+            $tenantId = \Ruya\Tenant\TenantContext::id();
+            $scope = $tenantId === null ? 'global' : 'tenant:' . $tenantId;
+        } catch (\RuntimeException) {
+            // Anonymous/pre-tenant operations may only see explicitly public
+            // rows and the current user's own pre-auth membership records.
+            $scope = 'unscoped';
+        }
+
+        return hash('sha256', json_encode(
+            [$scope, $userId, $roleId],
+            JSON_THROW_ON_ERROR
+        ));
+    }
+
+    /**
      * جلب جميع الصفوف مع كاش داخل الـ request.
      */
     public function fetchAll(string $sql, string $types = '', mixed ...$params): array {
-        $cacheKey = md5($sql . json_encode($params, JSON_THROW_ON_ERROR));
+        $cacheKey = hash(
+            'sha256',
+            $this->cacheScopeKey() . "\0" . $sql . "\0" . $types . "\0"
+                . json_encode($params, JSON_THROW_ON_ERROR)
+        );
         if (isset($this->cache[$cacheKey])) {
             return $this->cache[$cacheKey];
         }
@@ -330,7 +427,7 @@ class Database {
         $stmt = $this->query($sql, $types, ...$params);
         $rows = ($stmt instanceof \PDOStatement) ? $stmt->fetchAll() : [];
 
-        if (str_starts_with(ltrim($sql), 'SELECT') && count($rows) > 5) {
+        if (preg_match('/^\\s*SELECT\\b/i', $sql) === 1 && count($rows) > 5) {
             $this->cache[$cacheKey] = $rows;
         }
 
@@ -353,7 +450,11 @@ class Database {
     public function cachedFetchAll(int $ttl, string $sql, string $types = '', mixed ...$params): array {
         if ($ttl <= 0) return $this->fetchAll($sql, $types, ...$params);
 
-        $key = 'db:' . md5($sql . json_encode($params, JSON_THROW_ON_ERROR));
+        $key = 'db:' . hash(
+            'sha256',
+            $this->cacheScopeKey() . "\0" . $sql . "\0" . $types . "\0"
+                . json_encode($params, JSON_THROW_ON_ERROR)
+        );
 
         if (class_exists('Ruya\\Cache\\CacheManager')) {
             $cache = \Ruya\Cache\CacheManager::getInstance();
@@ -374,7 +475,11 @@ class Database {
     public function cachedFetchOne(int $ttl, string $sql, string $types = '', mixed ...$params): ?array {
         if ($ttl <= 0) return $this->fetchOne($sql, $types, ...$params);
 
-        $key = 'db1:' . md5($sql . json_encode($params, JSON_THROW_ON_ERROR));
+        $key = 'db1:' . hash(
+            'sha256',
+            $this->cacheScopeKey() . "\0" . $sql . "\0" . $types . "\0"
+                . json_encode($params, JSON_THROW_ON_ERROR)
+        );
 
         if (class_exists('Ruya\\Cache\\CacheManager')) {
             $cache = \Ruya\Cache\CacheManager::getInstance();
@@ -504,6 +609,7 @@ class Database {
 
     public function beginTransaction(): void {
         $this->conn->beginTransaction();
+        $this->withTenantContext($this->conn, static fn() => true);
     }
 
     public function commit(): void {

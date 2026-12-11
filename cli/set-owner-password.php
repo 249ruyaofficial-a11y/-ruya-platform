@@ -12,6 +12,9 @@ if (php_sapi_name() !== 'cli') {
 define('RUYA_ROOT', dirname(__DIR__));
 require_once RUYA_ROOT . '/bootstrap.php';
 
+// This one-time owner bootstrap is a trusted CLI-only global operation.
+\Ruya\Tenant\TenantContext::bypass();
+
 $db = Database::getInstance();
 
 // تحقق من أن الحساب لا يزال يحمل الـ placeholder hash

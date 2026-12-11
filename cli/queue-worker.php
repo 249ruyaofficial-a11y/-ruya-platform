@@ -7,6 +7,10 @@ define('RUYA_CLI', true);
 require_once dirname(__DIR__) . '/bootstrap.php';
 require_once dirname(__DIR__) . '/src/Queue/JobQueue.php';
 
+// The trusted CLI worker must see the global queue; each job then switches
+// to its signed tenant payload inside JobQueue::process().
+\Ruya\Tenant\TenantContext::bypass();
+
 // ---- Parse args ----
 $opts    = getopt('', ['queue:', 'sleep:', 'max-jobs:', 'quiet', 'once']);
 $queues  = isset($opts['queue']) ? explode(',', $opts['queue']) : ['high', 'default', 'low'];

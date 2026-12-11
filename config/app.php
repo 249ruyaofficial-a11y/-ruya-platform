@@ -31,6 +31,8 @@ define('DB_PORT',     $_ENV['DB_PORT']     ?? getenv('DB_PORT')     ?: '5432');
 define('DB_NAME',     $_ENV['DB_NAME']     ?? getenv('DB_NAME')     ?: 'ruya');
 define('DB_USER',     $_ENV['DB_USER']     ?? getenv('DB_USER')     ?: 'ruya_app');
 define('DB_PASS',     $_ENV['DB_PASS']     ?? getenv('DB_PASS')     ?: '');
+define('DB_AUTH_USER', $_ENV['DB_AUTH_USER'] ?? getenv('DB_AUTH_USER') ?: 'ruya_auth');
+define('DB_AUTH_PASS', $_ENV['DB_AUTH_PASS'] ?? getenv('DB_AUTH_PASS') ?: '');
 // Production connections must verify the PostgreSQL server certificate.
 define('DB_SSLMODE', $_ENV['DB_SSLMODE'] ?? getenv('DB_SSLMODE')
     ?: (APP_ENV === 'production' ? 'verify-full' : 'prefer'));
@@ -94,6 +96,8 @@ if (APP_ENV === 'production') {
 
     if (!DB_PASS || str_contains(DB_PASS, 'CHANGE_ME'))
                                             $fatals[] = 'DB_PASS is empty or still a placeholder';
+    if (DB_AUTH_USER !== 'ruya_auth' || !DB_AUTH_PASS || str_contains(DB_AUTH_PASS, 'CHANGE_ME'))
+                                            $fatals[] = 'Dedicated ruya_auth credentials are required for isolated identity access';
     if (strlen(RUYA_API_SECRET_RAW) < 32 || str_contains(RUYA_API_SECRET_RAW, 'CHANGE_ME'))
                                             $fatals[] = 'RUYA_API_SECRET is missing, weak, or still a placeholder';
     if (strlen(SESSION_SECRET) < 32 || str_contains(SESSION_SECRET, 'CHANGE_ME'))

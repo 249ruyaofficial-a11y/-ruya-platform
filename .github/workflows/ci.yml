@@ -88,6 +88,8 @@ jobs:
             NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE ROLE ruya_readonly LOGIN PASSWORD 'ci_readonly_password_only'
             NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE ruya_auth LOGIN PASSWORD 'ci_auth_password_only'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           GRANT ruya_app TO ruya_migrate;
           CREATE DATABASE ruya_test OWNER ruya_migrate;
           SQL
@@ -95,6 +97,9 @@ jobs:
             -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm' \
             -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto' \
             -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+          PGPASSWORD=ci_postgres_admin_password psql -h 127.0.0.1 -U postgres -d ruya_test -v ON_ERROR_STOP=1 \
+            -c 'GRANT CONNECT, TEMPORARY ON DATABASE ruya_test TO ruya_auth' \
+            -c 'GRANT USAGE ON SCHEMA public TO ruya_auth'
           PGPASSWORD=ci_migrate_password_only psql -h 127.0.0.1 -U ruya_migrate -d ruya_test \
             -v ON_ERROR_STOP=1 -f ruya_v3.sql
       # Exercise the optional security_events table case: the historical 007b
@@ -132,6 +137,139 @@ jobs:
           DB_PASS: ci_migrate_password_only
           DB_SSLMODE: disable
         run: php cli/migrate.php
+      - name: Provision two-tenant RLS integration fixtures
+        env:
+          PGPASSWORD: ci_migrate_password_only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U ruya_migrate -d ruya_test -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO institutions (institution_id, name)
+          VALUES (910001, 'RLS Tenant A'), (910002, 'RLS Tenant B')
+          ON CONFLICT (institution_id) DO NOTHING;
+
+          INSERT INTO institution_users (institution_id, user_id, role_in_inst)
+          VALUES (910001, 1, 'admin'), (910002, 1, 'admin')
+          ON CONFLICT (institution_id, user_id) DO NOTHING;
+
+          INSERT INTO courses (course_id, institution_id, instructor_id, title, access_type)
+          VALUES
+            (920001, 910001, 1, 'Tenant A course', 'institution'),
+            (920002, 910002, 1, 'Tenant B course', 'institution')
+          ON CONFLICT (course_id) DO NOTHING;
+
+          INSERT INTO users (user_id, username, email, password, role_id, is_active)
+          VALUES
+            (910003, 'rls-tenant-a', 'rls-tenant-a@example.test', 'test-hash-a', 6, TRUE),
+            (910004, 'rls-tenant-b', 'rls-tenant-b@example.test', 'test-hash-b', 6, TRUE)
+          ON CONFLICT (user_id) DO NOTHING;
+
+          INSERT INTO institution_users (institution_id, user_id, role_in_inst)
+          VALUES (910001, 910003, 'student'), (910002, 910004, 'student')
+          ON CONFLICT (institution_id, user_id) DO NOTHING;
+
+          INSERT INTO user_mfa_secrets (user_id, secret, confirmed_at)
+          VALUES
+            (910003, 'JBSWY3DPEHPK3PXP', CURRENT_TIMESTAMP),
+            (910004, 'KRSXG5DSNFXGOIDB', CURRENT_TIMESTAMP)
+          ON CONFLICT (user_id) DO NOTHING;
+
+          INSERT INTO user_mfa_backup_codes (code_id, user_id, code_hash)
+          VALUES (911001, 910003, repeat('a', 64))
+          ON CONFLICT (code_id) DO NOTHING;
+
+          INSERT INTO course_sections (section_id, course_id, title)
+          VALUES
+            (930001, 920001, 'Tenant A section'),
+            (930002, 920002, 'Tenant B section')
+          ON CONFLICT (section_id) DO NOTHING;
+
+          INSERT INTO lessons (lesson_id, course_id, section_id, title)
+          VALUES
+            (940001, 920001, 930001, 'Tenant A lesson'),
+            (940002, 920002, 930002, 'Tenant B lesson')
+          ON CONFLICT (lesson_id) DO NOTHING;
+
+          INSERT INTO quizzes (quiz_id, course_id, lesson_id, institution_id, title, is_published)
+          VALUES
+            (950001, 920001, 940001, 910001, 'Tenant A quiz', TRUE),
+            (950002, 920002, 940002, 910002, 'Tenant B quiz', TRUE)
+          ON CONFLICT (quiz_id) DO NOTHING;
+
+          INSERT INTO quiz_questions (question_id, quiz_id, question_text, correct_answer, sort_order)
+          VALUES
+            (960001, 950001, 'Tenant A question', 1, 1),
+            (960002, 950002, 'Tenant B question', 1, 1)
+          ON CONFLICT (question_id) DO NOTHING;
+
+          INSERT INTO quiz_attempts
+              (attempt_id, student_id, quiz_id, answers_json, score, max_score, percentage, passed)
+          VALUES
+            (970001, 910003, 950001, '{}'::jsonb, 9, 10, 90, TRUE),
+            (970002, 910004, 950002, '{}'::jsonb, 8, 10, 80, TRUE)
+          ON CONFLICT (attempt_id) DO NOTHING;
+
+          INSERT INTO quiz_answer_details
+              (detail_id, attempt_id, question_id, student_answer, is_correct, points_earned, time_spent_sec)
+          VALUES
+            (980001, 970001, 960001, 'A', TRUE, 1, 12),
+            (980002, 970002, 960002, 'B', TRUE, 1, 15)
+          ON CONFLICT (detail_id) DO NOTHING;
+
+          INSERT INTO quiz_reports (report_id, quiz_id, total_attempts, avg_score, pass_rate)
+          VALUES
+            (990001, 950001, 1, 90, 100),
+            (990002, 950002, 1, 80, 100)
+          ON CONFLICT (report_id) DO NOTHING;
+
+          INSERT INTO enrollments (enrollment_id, student_id, course_id, institution_id, payment_status)
+          VALUES
+            (910101, 910003, 920001, 910001, 'free'),
+            (910102, 910004, 920002, 910002, 'free')
+          ON CONFLICT (enrollment_id) DO NOTHING;
+
+          INSERT INTO lesson_progress
+              (progress_id, student_id, lesson_id, completed, watch_seconds, last_position)
+          VALUES
+            (910201, 910003, 940001, TRUE, 600, 600),
+            (910202, 910004, 940002, TRUE, 540, 540)
+          ON CONFLICT (progress_id) DO NOTHING;
+
+          INSERT INTO attendance
+              (attendance_id, student_id, course_id, teacher_id, date, status)
+          VALUES
+            (910301, 910003, 920001, 1, CURRENT_DATE, 'present'),
+            (910302, 910004, 920002, 1, CURRENT_DATE, 'present')
+          ON CONFLICT (attendance_id) DO NOTHING;
+
+          SELECT setval(pg_get_serial_sequence('institutions', 'institution_id'),
+                        GREATEST((SELECT MAX(institution_id) FROM institutions), 1));
+          SELECT setval(pg_get_serial_sequence('users', 'user_id'),
+                        GREATEST((SELECT MAX(user_id) FROM users), 1));
+          SELECT setval(pg_get_serial_sequence('courses', 'course_id'),
+                        GREATEST((SELECT MAX(course_id) FROM courses), 1));
+          SELECT setval(pg_get_serial_sequence('course_sections', 'section_id'),
+                        GREATEST((SELECT MAX(section_id) FROM course_sections), 1));
+          SELECT setval(pg_get_serial_sequence('lessons', 'lesson_id'),
+                        GREATEST((SELECT MAX(lesson_id) FROM lessons), 1));
+          SELECT setval(pg_get_serial_sequence('quizzes', 'quiz_id'),
+                        GREATEST((SELECT MAX(quiz_id) FROM quizzes), 1));
+          SELECT setval(pg_get_serial_sequence('quiz_questions', 'question_id'),
+                        GREATEST((SELECT MAX(question_id) FROM quiz_questions), 1));
+          SELECT setval(pg_get_serial_sequence('quiz_attempts', 'attempt_id'),
+                        GREATEST((SELECT MAX(attempt_id) FROM quiz_attempts), 1));
+          SELECT setval(pg_get_serial_sequence('quiz_answer_details', 'detail_id'),
+                        GREATEST((SELECT MAX(detail_id) FROM quiz_answer_details), 1));
+          SELECT setval(pg_get_serial_sequence('quiz_reports', 'report_id'),
+                        GREATEST((SELECT MAX(report_id) FROM quiz_reports), 1));
+          SELECT setval(pg_get_serial_sequence('enrollments', 'enrollment_id'),
+                        GREATEST((SELECT MAX(enrollment_id) FROM enrollments), 1));
+          SELECT setval(pg_get_serial_sequence('lesson_progress', 'progress_id'),
+                        GREATEST((SELECT MAX(progress_id) FROM lesson_progress), 1));
+          SELECT setval(pg_get_serial_sequence('user_mfa_backup_codes', 'code_id'),
+                        GREATEST((SELECT MAX(code_id) FROM user_mfa_backup_codes), 1));
+
+          SELECT public.fn_refresh_all_views();
+          SQL
       - name: Verify security event append-only privileges
         env:
           PGPASSWORD: ci_postgres_admin_password
@@ -159,6 +297,8 @@ jobs:
           DB_NAME: ruya_test
           DB_USER: ruya_app
           DB_PASS: ci_app_password_only
+          DB_AUTH_USER: ruya_auth
+          DB_AUTH_PASS: ci_auth_password_only
           DB_SSLMODE: disable
         run: vendor/bin/phpunit --no-coverage --list-tests --testsuite=Unit
       - name: Run unit tests
@@ -169,5 +309,7 @@ jobs:
           DB_NAME: ruya_test
           DB_USER: ruya_app
           DB_PASS: ci_app_password_only
+          DB_AUTH_USER: ruya_auth
+          DB_AUTH_PASS: ci_auth_password_only
           DB_SSLMODE: disable
         run: vendor/bin/phpunit --no-coverage --testsuite=Unit --display-deprecations --display-phpunit-deprecations --display-incomplete

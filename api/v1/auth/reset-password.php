@@ -27,42 +27,17 @@ if ($pwErrors) {
 }
 
 $tokenHash = hash('sha256', $token);
-$db        = Database::getInstance();
-
-$reset = $db->fetchOne(
-    "SELECT pr.*, u.user_id, u.email, u.username
-     FROM password_resets pr
-     JOIN users u ON pr.user_id = u.user_id
-     WHERE pr.token_hash = ?
-       AND pr.expires_at > NOW()
-       AND u.is_active = TRUE
-       AND u.deleted_at IS NULL
-     LIMIT 1",
-    's', $tokenHash
-);
-
+$reset = \Ruya\Core\AuthDatabase::findPasswordReset($tokenHash);
 if (!$reset) {
     // Constant time — no timing difference between invalid/expired
     Logger::security('PASSWORD_RESET_INVALID_TOKEN', ['hash_prefix' => substr($tokenHash, 0, 8)]);
     ApiResponse::error(400, 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
 }
 
-$db->transaction(function () use ($db, $reset, $password) {
-    // Update password
-    $db->query(
-        "UPDATE users SET password=?, updated_at=NOW() WHERE user_id=?",
-        'si', Auth::hashPassword($password), $reset['user_id']
-    );
-
-    // Delete used token
-    $db->query("DELETE FROM password_resets WHERE user_id=?", 'i', $reset['user_id']);
-
-    // Invalidate all existing sessions for this user
-    $db->query(
-        "UPDATE api_tokens SET revoked_at=NOW() WHERE user_id=? AND revoked_at IS NULL",
-        'i', $reset['user_id']
-    );
-});
+\Ruya\Core\AuthDatabase::resetPassword(
+    (int)$reset['user_id'],
+    Auth::hashPassword($password)
+);
 
 Logger::security('PASSWORD_RESET_OK', ['user_id' => $reset['user_id']]);
 Auth::logActivity('password_reset', 'users', $reset['user_id']);
