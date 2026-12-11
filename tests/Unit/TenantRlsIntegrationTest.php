@@ -76,6 +76,21 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertFalse($result, 'RLS WITH CHECK must reject a cross-tenant insert');
     }
 
+    public function test_explicit_system_bypass_can_read_across_tenants(): void
+    {
+        $rows = TenantContext::withoutScope(fn() =>
+            $this->db->fetchAll(
+                'SELECT title FROM courses WHERE course_id IN (?, ?) ORDER BY course_id',
+                'ii', 920001, 920002
+            )
+        );
+
+        $this->assertSame(
+            ['Tenant A course', 'Tenant B course'],
+            array_column($rows, 'title')
+        );
+    }
+
     public function test_missing_tenant_context_fails_closed_for_private_courses(): void
     {
         TenantContext::reset();
