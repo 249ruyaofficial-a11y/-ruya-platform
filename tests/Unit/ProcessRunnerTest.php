@@ -51,28 +51,13 @@ class ProcessRunnerTest extends TestCase
 
     public function testRunTimesOut(): void
     {
-        if (!function_exists('posix_mkfifo')) {
-            $this->markTestSkipped('POSIX FIFO support is required for the process timeout integration test');
-        }
-
-        $fifo = tempnam(sys_get_temp_dir(), 'ruya-timeout-');
-        $this->assertIsString($fifo);
-        unlink($fifo);
-
-        try {
-            $this->assertTrue(posix_mkfifo($fifo, 0600), 'Unable to create timeout FIFO');
-
-            // gzip blocks opening/reading this FIFO until a writer connects.
-            // No shell or extra executable is involved; ProcessRunner must
-            // terminate the allowed gzip process at the one-second deadline.
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessageMatches('/انتهت مهلة/');
-            ProcessRunner::run('gzip', ['-c', $fifo], [], 1, 'test_timeout');
-        } finally {
-            if (file_exists($fifo) || is_link($fifo)) {
-                unlink($fifo);
-            }
-        }
+        // /dev/zero is an endless zero-byte stream. gzip compresses it with
+        // bounded output, giving a deterministic real process that must be
+        // stopped by ProcessRunner's timeout without adding a shell command
+        // or a new executable to the production whitelist.
+        $this->expectException(\\RuntimeException::class);
+        $this->expectExceptionMessageMatches('/انتهت مهلة/');
+        ProcessRunner::run('gzip', ['-c', '/dev/zero'], [], 1, 'test_timeout');
     }
 
     // ── Invalid Command ──────────────────────────────
