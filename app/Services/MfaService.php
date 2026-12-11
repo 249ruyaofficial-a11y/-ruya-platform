@@ -216,7 +216,7 @@ class MfaService
      */
     public function isEnabled(int $userId): bool
     {
-        $row = $this->db->fetchOne(
+        $row = \\Ruya\\Core\\AuthDatabase::fetchOne(
             "SELECT mfa_enabled FROM users WHERE user_id = ?", 'i', $userId
         );
         return (bool)($row['mfa_enabled'] ?? false);
