@@ -1,3 +1,4 @@
+-- RUYA-MIGRATION: MANUAL-REVIEW
 -- =====================================================
 -- Migration 007: Security Logging Tables
 -- اقتراح للمراجعة — لا تنفذ قبل الموافقة
