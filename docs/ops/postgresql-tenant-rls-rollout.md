@@ -26,13 +26,16 @@ Do not reuse the application, migration, or bootstrap passwords.
 
 ## Safe rollout order
 
+The old application code cannot serve traffic after migration 038 enables user RLS, and the new code expects the `ruya_auth` grants created by migration 038. Perform this as one coordinated maintenance release:
+
 1. Take and verify a restorable PostgreSQL backup.
 2. Provision `ruya_auth` and configure the matching application/database environment variables.
-3. Deploy the application code containing `AuthDatabase` and transaction-local tenant context.
-4. Apply migrations through the dedicated DDL role: `docker compose run --rm migrate`.
-5. Run the two-tenant integration checks against the deployed environment before opening tenant traffic.
-6. Verify authentication flows (password login, API tokens, MFA, password reset), tenant-scoped reads/writes, and queue/backup workers.
-7. Keep rollback credentials and the pre-migration backup available until post-deployment verification completes.
+3. Enter maintenance mode and stop web traffic, queue workers, and cron jobs.
+4. Deploy the application code containing `AuthDatabase` and transaction-local tenant context while services remain stopped.
+5. Apply migrations through the dedicated DDL role: `docker compose run --rm migrate`.
+6. Run the two-tenant integration checks and verify the auth role can read identity data but cannot read tenant business tables.
+7. Restart services, then verify password login, API tokens, MFA, password reset, tenant-scoped reads/writes, and queue/backup workers.
+8. Keep rollback credentials and the pre-migration backup available until post-deployment verification completes.
 
 ## Data reconciliation before production
 
