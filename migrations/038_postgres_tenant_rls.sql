@@ -450,34 +450,8 @@ BEGIN
             );
     END IF;
 
-    IF to_regclass('public.process_audit_log') IS NOT NULL THEN
-        ALTER TABLE public.process_audit_log ENABLE ROW LEVEL SECURITY;
-        ALTER TABLE public.process_audit_log FORCE ROW LEVEL SECURITY;
-        DROP POLICY IF EXISTS ruya_process_audit_tenant ON public.process_audit_log;
-        DROP POLICY IF EXISTS ruya_process_audit_insert ON public.process_audit_log;
-        CREATE POLICY ruya_process_audit_tenant ON public.process_audit_log
-            FOR SELECT
-            USING (
-                public.ruya_rls_bypass()
-                OR EXISTS (
-                    SELECT 1 FROM public.institution_users iu
-                    WHERE iu.user_id = process_audit_log.user_id
-                      AND iu.institution_id = public.ruya_rls_tenant_id()
-                )
-            );
-        CREATE POLICY ruya_process_audit_insert ON public.process_audit_log
-            FOR INSERT
-            WITH CHECK (
-                public.ruya_rls_bypass()
-                OR user_id IS NULL
-                OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
-                OR EXISTS (
-                    SELECT 1 FROM public.institution_users iu
-                    WHERE iu.user_id = process_audit_log.user_id
-                      AND iu.institution_id = public.ruya_rls_tenant_id()
-                )
-            );
-    END IF;
+    -- process_audit_log is a global operational log, not tenant-owned.
+    -- It deliberately remains outside tenant RLS.
 
     IF to_regclass('public.security_events') IS NOT NULL THEN
         ALTER TABLE public.security_events ENABLE ROW LEVEL SECURITY;
