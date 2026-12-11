@@ -1,0 +1,63 @@
+# PostgreSQL tenant RLS rollout
+
+This change adds database-enforced tenant filtering. It is **not** applied to any live database by merging the code.
+
+## Required authentication role
+
+The application now uses a separate `ruya_auth` login for identity-only operations that must happen before a tenant is selected (login, API-token lookup, MFA status, password reset, and user creation).
+
+- `ruya_auth` must be a dedicated login with `NOBYPASSRLS`, no superuser/DDL privileges, and no membership in `ruya_app` or `ruya_migrate`.
+- The PostgreSQL bootstrap script provisions it automatically on a fresh database.
+- For an existing database, create the role as the trusted bootstrap administrator before deploying the application code:
+
+```sql
+CREATE ROLE ruya_auth
+  WITH LOGIN PASSWORD 'REPLACE_WITH_A_LONG_RANDOM_PASSWORD'
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+GRANT CONNECT, TEMPORARY ON DATABASE ruya TO ruya_auth;
+GRANT USAGE ON SCHEMA public TO ruya_auth;
+```
+
+Use the same generated password in both places:
+- `.env`: `DB_AUTH_USER=ruya_auth`, `DB_AUTH_PASS=...`
+- `.env.postgres`: `AUTH_DB_USER=ruya_auth`, `AUTH_DB_PASS=...`
+
+Do not reuse the application, migration, or bootstrap passwords.
+
+## Safe rollout order
+
+1. Take and verify a restorable PostgreSQL backup.
+2. Provision `ruya_auth` and configure the matching application/database environment variables.
+3. Deploy the application code containing `AuthDatabase` and transaction-local tenant context.
+4. Apply migrations through the dedicated DDL role: `docker compose run --rm migrate`.
+5. Run the two-tenant integration checks against the deployed environment before opening tenant traffic.
+6. Verify authentication flows (password login, API tokens, MFA, password reset), tenant-scoped reads/writes, and queue/backup workers.
+7. Keep rollback credentials and the pre-migration backup available until post-deployment verification completes.
+
+## Data reconciliation before production
+
+Migration 038 backfills legacy `payment_receipts`, `student_requests`, `audit_logs`, and `upload_audit_log` rows only when the owning user's institution membership is unambiguous. Rows with missing or multiple possible memberships are deliberately not assigned to an arbitrary institution; tenant roles will not see those rows until an operator reconciles them.
+
+Review unresolved rows before rollout, for example:
+
+```sql
+SELECT 'payment_receipts' AS table_name, COUNT(*) AS unresolved
+FROM payment_receipts WHERE institution_id IS NULL
+UNION ALL
+SELECT 'student_requests', COUNT(*)
+FROM student_requests WHERE institution_id IS NULL
+UNION ALL
+SELECT 'audit_logs', COUNT(*)
+FROM audit_logs WHERE institution_id IS NULL
+UNION ALL
+SELECT 'upload_audit_log', COUNT(*)
+FROM upload_audit_log WHERE institution_id IS NULL;
+```
+
+Institution-neutral public courses and announcements remain readable under their explicit read policies; tenant roles cannot create or modify global catalogue rows/notices.
+
+## Security boundary
+
+The application database connection supplies `ruya.tenant_id`, `ruya.user_id`, and the explicit system-bypass flag as transaction-local PostgreSQL settings. This prevents accidental cross-tenant access caused by missing query filters and ensures context is reset at transaction end. It does not make arbitrary SQL execution safe: a successful SQL injection running as the application role could set custom PostgreSQL settings. Parameterized queries, least-privilege roles, and input validation remain mandatory.
+
+The global `users` identity table is RLS-protected too: `ruya_app` sees/updates users only through the active institution membership; the non-BYPASSRLS `ruya_auth` role has narrowly granted identity access. Global operational `process_audit_log` remains outside tenant RLS by design.
