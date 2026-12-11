@@ -112,6 +112,9 @@ class Database {
     private const STICKY_SECONDS = 5.0;
 
     private function selectConnection(string $sql): \PDO {
+        if ($this->conn->inTransaction()) {
+            return $this->conn;
+        }
         $verb = strtoupper(substr(ltrim($sql), 0, 6));
 
         // Write operations → primary دائماً + تفعيل sticky
