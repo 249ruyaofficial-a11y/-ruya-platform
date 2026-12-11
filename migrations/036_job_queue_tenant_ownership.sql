@@ -26,7 +26,7 @@ SET institution_id = CASE
     ELSE NULL
 END
 WHERE institution_id IS NULL
-  AND payload ? 'institution_id';
+  AND payload->'institution_id' IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_job_queue_tenant_status_run
     ON job_queue (institution_id, status, run_at)
