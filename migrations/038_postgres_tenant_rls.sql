@@ -167,9 +167,13 @@ BEGIN
         );
 
     -- users is the global identity table (one person may belong to several
-    -- institutions). It is intentionally not RLS-enabled until authentication
-    -- uses a dedicated, narrowly scoped database authentication interface.
+    -- institutions). Authentication currently resolves accounts before a
+    -- tenant is known, so the old USING (true) compatibility policy is removed
+    -- and RLS is disabled here rather than falsely claiming database isolation.
     -- Tenant-facing user listing/mutations remain membership-scoped in app code.
+    ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY;
+    ALTER TABLE public.users DISABLE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS users_app_access ON public.users;
     
     -- A parent/student relationship is tenant-visible only if both people
     -- are members of the same institution.
