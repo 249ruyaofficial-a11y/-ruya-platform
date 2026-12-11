@@ -776,6 +776,7 @@ CREATE POLICY ruya_password_resets_auth_user
     );
 REVOKE ALL ON TABLE public.password_resets FROM PUBLIC, ruya_app, ruya_readonly;
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.password_resets TO ruya_auth;
+GRANT USAGE, SELECT ON SEQUENCE public.password_resets_id_seq TO ruya_auth;
 
 -- User MFA secrets are readable by app code only for the authenticated
 -- session user. The auth role can read a secret only after setting the
@@ -858,7 +859,181 @@ CREATE POLICY ruya_mfa_pending_auth_insert
         user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
     );
 REVOKE ALL ON TABLE public.mfa_pending_sessions FROM PUBLIC, ruya_app, ruya_readonly, ruya_auth;
-GRANT INSERT ON TABLE public.mfa_pending_sessions TO ruya_auth;
+
+CREATE OR REPLACE FUNCTION public.ruya_create_mfa_pending_session(
+    p_user_id INTEGER,
+    p_token TEXT,
+    p_ip INET
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_inserted INTEGER;
+BEGIN
+    IF p_user_id <= 0 OR p_token !~ '^[a-fA-F0-9]{64}-- Restrict ruya_auth password changes to the identity whose context
+-- was explicitly established by AuthDatabase::resetPassword().
+DROP POLICY IF EXISTS ruya_users_auth_update ON public.users;
+CREATE POLICY ruya_users_auth_update
+    ON public.users FOR UPDATE TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+
+CREATE OR REPLACE FUNCTION public.ruya_find_password_reset(p_token_hash TEXT)
+RETURNS TABLE (
+    id INTEGER,
+    user_id INTEGER,
+    token_hash CHAR(64),
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ,
+    email VARCHAR(150),
+    username VARCHAR(100)
+)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+    SELECT pr.id, pr.user_id, pr.token_hash, pr.expires_at, pr.created_at,
+           u.email, u.username
+      FROM public.password_resets pr
+      JOIN public.users u ON u.user_id = pr.user_id
+     WHERE pr.token_hash = p_token_hash
+       AND pr.expires_at > NOW()
+       AND u.is_active = TRUE
+       AND u.deleted_at IS NULL
+$ruya$;
+
+CREATE OR REPLACE FUNCTION public.ruya_consume_mfa_pending_session(p_token TEXT)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_user_id INTEGER;
+BEGIN
+    DELETE FROM public.mfa_pending_sessions
+     WHERE expires_at <= NOW();
+
+    DELETE FROM public.mfa_pending_sessions
+     WHERE session_token = p_token
+       AND expires_at > NOW()
+    RETURNING user_id INTO v_user_id;
+
+    RETURN v_user_id;
+END;
+$ruya$;
+
+REVOKE ALL ON FUNCTION public.ruya_find_password_reset(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ruya_consume_mfa_pending_session(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_find_password_reset(TEXT) TO ruya_auth;
+GRANT EXECUTE ON FUNCTION public.ruya_consume_mfa_pending_session(TEXT) TO ruya_auth;
+
+-- AuthDatabase uses a transaction-local user ID before accessing identity
+-- rows. Context disappears automatically on commit/rollback.
+CREATE OR REPLACE FUNCTION public.ruya_auth_context_user_id()
+RETURNS INTEGER
+LANGUAGE SQL
+STABLE
+PARALLEL SAFE
+AS $ruya$
+    SELECT NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+$ruya$;
+REVOKE ALL ON FUNCTION public.ruya_auth_context_user_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_auth_context_user_id() TO ruya_auth;
+
+-- Expired password-reset and pending MFA rows are cleaned by the
+-- maintenance entry point, never by the ordinary request role.
+CREATE OR REPLACE FUNCTION public.cleanup_password_resets()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+BEGIN
+    DELETE FROM public.password_resets
+     WHERE expires_at < NOW() - INTERVAL '1 hour';
+END;
+$ruya$;
+
+CREATE OR REPLACE FUNCTION public.cleanup_mfa_pending_sessions()
+RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_deleted BIGINT;
+BEGIN
+    DELETE FROM public.mfa_pending_sessions
+     WHERE expires_at <= NOW();
+    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+    RETURN v_deleted;
+END;
+$ruya$;
+
+CREATE OR REPLACE FUNCTION public.run_all_cleanups()
+RETURNS TABLE(task TEXT, rows_deleted BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+BEGIN
+    PERFORM public.cleanup_activity_logs();
+    task := 'activity_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_health_logs();
+    task := 'health_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_job_queue();
+    task := 'job_queue'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_old_notifications();
+    task := 'notifications'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_error_log();
+    task := 'error_log'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_metrics();
+    task := 'system_metrics'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_api_logs();
+    task := 'api_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_password_resets();
+    task := 'password_resets'; rows_deleted := 0; RETURN NEXT;
+    rows_deleted := public.cleanup_mfa_pending_sessions();
+    task := 'mfa_pending_sessions'; RETURN NEXT;
+END;
+$ruya$;
+
+REVOKE ALL ON FUNCTION public.cleanup_password_resets() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.cleanup_mfa_pending_sessions() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.run_all_cleanups() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.run_all_cleanups() TO ruya_app;
+
+COMMENT ON TABLE public.user_mfa_secrets IS
+    'MFA secrets are user-scoped with forced RLS; pre-login verification must use the ruya_auth connection.';
+COMMENT ON TABLE public.mfa_pending_sessions IS
+    'One-time MFA login credentials; no direct SELECT/DELETE privileges for ruya_app or ruya_auth.';
+
+SELECT 'Migration 039 complete: relational integrity and tenant-safe reporting hardened' AS status;
+ THEN
+        RAISE EXCEPTION 'Invalid MFA pending session input'
+            USING ERRCODE = '22023';
+    END IF;
+
+    INSERT INTO public.mfa_pending_sessions (session_token, user_id, ip_address)
+    VALUES (p_token, p_user_id, p_ip)
+    ON CONFLICT (session_token) DO NOTHING;
+
+    GET DIAGNOSTICS v_inserted = ROW_COUNT;
+    RETURN v_inserted = 1;
+END;
+$ruya$;
+
+REVOKE ALL ON FUNCTION public.ruya_create_mfa_pending_session(INTEGER, TEXT, INET) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_create_mfa_pending_session(INTEGER, TEXT, INET) TO ruya_auth;
 
 -- Restrict ruya_auth password changes to the identity whose context
 -- was explicitly established by AuthDatabase::resetPassword().
