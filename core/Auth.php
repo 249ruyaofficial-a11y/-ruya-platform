@@ -53,7 +53,7 @@ class Auth {
 
         $db   = Database::getInstance();
         // تحقق من: is_active AND deleted_at IS NULL معاً
-        $user = $db->fetchOne(
+        $user = AuthDatabase::fetchOne(
             "SELECT u.*, r.role_name, r.role_label
              FROM users u JOIN roles r ON u.role_id=r.role_id
              WHERE u.email=?
