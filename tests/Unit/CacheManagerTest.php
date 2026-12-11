@@ -11,9 +11,10 @@ class CacheManagerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Force file driver in tests (no Redis needed)
+        // Use the CI Redis service when available; CacheManager falls back
+        // to APCu, file, or memory automatically in local environments.
         $_ENV['REDIS_HOST'] = '127.0.0.1';
-        $_ENV['REDIS_PORT'] = '0'; // invalid port → forces file/memory driver
+        $_ENV['REDIS_PORT'] = '6379';
         $this->cache = CacheManager::getInstance();
     }
 
@@ -73,7 +74,9 @@ class CacheManagerTest extends TestCase
         $v1 = $this->cache->increment($key, 1, 60);
         $v2 = $this->cache->increment($key, 1, 60);
         $this->assertSame(1, $v1);
+        $this->assertSame(1, $this->cache->get($key), 'get() must observe the incremented value');
         $this->assertSame(2, $v2);
+        $this->assertSame(2, $this->cache->get($key), 'the local memory layer must not return a stale counter');
     }
 
     public function test_flush_clears_all(): void
