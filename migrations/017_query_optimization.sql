@@ -175,7 +175,7 @@ BEGIN
             'user'::TEXT,
             u2.user_id,
             u2.username,
-            u2.email,
+            CASE WHEN p_inst_id IS NULL THEN u2.email ELSE ''::TEXT END,
             ('#')::TEXT,
             ts_rank_cd(u2.fts_vector, v_tsq)::FLOAT4
         FROM users u2
