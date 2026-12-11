@@ -94,10 +94,9 @@ class CacheManagerTest extends TestCase
     public function test_set_with_zero_ttl_keeps_value_available(): void
     {
         // TTL 0 has one consistent meaning across drivers: no expiration.
-        $this->assertTrue($this->cache->set('no_expire_' . uniqid(), 'persistent', 0));
-        $this->assertSame('persistent', $this->cache->get('no_expire_' . substr((string)microtime(true), -6), 'missing') === 'persistent'
-            ? 'persistent'
-            : $this->cache->get('no_expire', 'persistent'));
+        $key = 'no_expire_' . uniqid();
+        $this->assertTrue($this->cache->set($key, 'persistent', 0));
+        $this->assertSame('persistent', $this->cache->get($key));
     }
 
     public function test_flush_never_uses_global_cache_clear_commands(): void
