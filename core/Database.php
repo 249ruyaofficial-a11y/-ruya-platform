@@ -237,18 +237,18 @@ class Database {
      * executes the statement (primary or read replica). Standalone statements
      * use a short transaction; an active transaction cannot switch context.
      */
-    private function withTenantContext(\\PDO $pdo, callable $operation): mixed
+    private function withTenantContext(\PDO $pdo, callable $operation): mixed
     {
         $tenantId = '';
         $bypass = 'off';
         try {
-            $resolvedTenant = \\Ruya\\Tenant\\TenantContext::id();
+            $resolvedTenant = \Ruya\\Tenant\\TenantContext::id();
             if ($resolvedTenant === null) {
                 $bypass = 'on';
             } else {
                 $tenantId = (string)$resolvedTenant;
             }
-        } catch (\\RuntimeException) {
+        } catch (\RuntimeException) {
             // Anonymous or unestablished contexts receive no tenant visibility.
         }
 
@@ -265,13 +265,13 @@ class Database {
                             current_setting('ruya.tenant_id', true) AS tenant_id,
                             current_setting('ruya.tenant_bypass', true) AS tenant_bypass,
                             current_setting('ruya.user_id', true) AS user_id"
-                )->fetch(\\PDO::FETCH_ASSOC) ?: [];
+                )->fetch(\PDO::FETCH_ASSOC) ?: [];
 
                 if (($state['context_set'] ?? '') === '1'
                     && (($state['tenant_id'] ?? '') !== $tenantId
                         || ($state['tenant_bypass'] ?? 'off') !== $bypass
                         || (int)($state['user_id'] ?? 0) !== $userId)) {
-                    throw new \\LogicException('A database transaction cannot change tenant or user context');
+                    throw new \LogicException('A database transaction cannot change tenant or user context');
                 }
             }
 
@@ -288,7 +288,7 @@ class Database {
                 $pdo->commit();
             }
             return $result;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($ownsTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
