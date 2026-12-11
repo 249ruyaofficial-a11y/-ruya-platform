@@ -182,6 +182,18 @@ BEGIN
         WHERE u2.fts_vector @@ v_tsq
           AND u2.is_active = TRUE
           AND u2.deleted_at IS NULL
+          -- Institution-scoped searches must not return users who are
+          -- not members of the requested institution. EXISTS avoids
+          -- duplicate user rows when membership data is inconsistent.
+          AND (
+              p_inst_id IS NULL
+              OR EXISTS (
+                  SELECT 1
+                  FROM institution_users iu
+                  WHERE iu.user_id = u2.user_id
+                    AND iu.institution_id = p_inst_id
+              )
+          )
         ORDER BY ts_rank_cd(u2.fts_vector, v_tsq) DESC
         LIMIT p_limit;
     END IF;
