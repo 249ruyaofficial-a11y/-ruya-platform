@@ -9,7 +9,7 @@ require_once dirname(__DIR__) . '/src/Queue/JobQueue.php';
 
 // The trusted CLI worker must see the global queue; each job then switches
 // to its signed tenant payload inside JobQueue::process().
-\Ruya\\Tenant\\TenantContext::bypass();
+\Ruya\Tenant\TenantContext::bypass();
 
 // ---- Parse args ----
 $opts    = getopt('', ['queue:', 'sleep:', 'max-jobs:', 'quiet', 'once']);
