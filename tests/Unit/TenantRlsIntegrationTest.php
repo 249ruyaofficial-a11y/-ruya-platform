@@ -352,4 +352,62 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertSame([910003], array_map('intval', array_column($rows, 'student_id')));
     }
 
+
+    public function test_mfa_secrets_are_scoped_to_session_user_and_auth_role_context(): void
+    {
+        $_SESSION['user_id'] = 910003;
+        $visible = TenantContext::as(910001, fn() =>
+            $this->db->fetchAll(
+                'SELECT user_id FROM user_mfa_secrets WHERE user_id IN (?, ?) ORDER BY user_id',
+                'ii', 910003, 910004
+            )
+        );
+
+        $this->assertSame([910003], array_map('intval', array_column($visible, 'user_id')));
+        $this->assertSame('JBSWY3DPEHPK3PXP', AuthDatabase::fetchMfaSecret(910003));
+        $this->assertSame('KRSXG5DSNFXGOIDB', AuthDatabase::fetchMfaSecret(910004));
+    }
+
+    public function test_mfa_pending_tokens_are_not_directly_accessible_to_app_or_auth_roles(): void
+    {
+        $privileges = $this->db->fetchOne(
+            "SELECT
+                has_table_privilege('ruya_app', 'public.mfa_pending_sessions', 'SELECT') AS app_can_read,
+                has_table_privilege('ruya_app', 'public.mfa_pending_sessions', 'INSERT') AS app_can_insert,
+                has_table_privilege('ruya_auth', 'public.mfa_pending_sessions', 'SELECT') AS auth_can_read"
+        );
+
+        $this->assertFalse(filter_var($privileges['app_can_read'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertFalse(filter_var($privileges['app_can_insert'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertFalse(filter_var($privileges['auth_can_read'], FILTER_VALIDATE_BOOLEAN));
+
+        $token = bin2hex(random_bytes(32));
+        AuthDatabase::createMfaPendingSession(910003, $token, '127.0.0.1');
+        $this->assertSame(910003, AuthDatabase::consumeMfaPendingSession($token));
+        $this->assertNull(AuthDatabase::consumeMfaPendingSession($token));
+    }
+
+    public function test_mfa_backup_code_is_consumed_once_by_auth_role(): void
+    {
+        $hash = str_repeat('a', 64);
+        $this->assertTrue(AuthDatabase::consumeMfaBackupCode(910003, $hash));
+        $this->assertFalse(AuthDatabase::consumeMfaBackupCode(910003, $hash));
+    }
+
+    public function test_password_reset_storage_and_lookup_use_auth_role_only(): void
+    {
+        $tokenHash = hash('sha256', 'tenant-a-password-reset-test');
+        AuthDatabase::storePasswordReset(910003, $tokenHash, date('Y-m-d H:i:sP', time() + 300));
+        $reset = AuthDatabase::findPasswordReset($tokenHash);
+
+        $this->assertNotNull($reset);
+        $this->assertSame(910003, (int)$reset['user_id']);
+        $this->assertSame('rls-tenant-a@example.test', $reset['email']);
+
+        $privilege = $this->db->fetchOne(
+            "SELECT has_table_privilege('ruya_app', 'public.password_resets', 'SELECT') AS app_can_read"
+        );
+        $this->assertFalse(filter_var($privilege['app_can_read'], FILTER_VALIDATE_BOOLEAN));
+    }
+
 }
