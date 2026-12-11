@@ -55,7 +55,6 @@ CREATE INDEX IF NOT EXISTS idx_att_composite
 
 -- 6. Index على updated_at للـ sync queries في الـ API
 CREATE INDEX IF NOT EXISTS idx_courses_updated_at ON courses (updated_at DESC);
-CREATE INDEX IF NOT EXISTS idx_lessons_updated_at ON lessons (updated_at) WHERE updated_at IS NOT NULL;
 
 SELECT 'Migration 006 complete' AS status;
 SELECT 'Phase 7 native improvements applied' AS status;
