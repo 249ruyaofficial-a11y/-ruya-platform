@@ -931,7 +931,55 @@ SELECT 'teacher_note_student_membership_missing', COUNT(*)::BIGINT
 UNION ALL
 SELECT 'self_parent_student_link', COUNT(*)::BIGINT
   FROM public.parent_student p
- WHERE p.parent_id = p.student_id;
+ WHERE p.parent_id = p.student_id
+UNION ALL
+SELECT 'course_instructor_membership_missing_or_role_invalid', COUNT(*)::BIGINT
+  FROM public.courses c
+  LEFT JOIN public.institution_users iu
+    ON iu.user_id = c.instructor_id
+   AND iu.institution_id = c.institution_id
+   AND iu.role_in_inst IN ('teacher', 'admin')
+ WHERE c.institution_id IS NOT NULL AND iu.user_id IS NULL
+UNION ALL
+SELECT 'grade_course_institution_mismatch', COUNT(*)::BIGINT
+  FROM public.grades g
+  JOIN public.courses c ON c.course_id = g.course_id
+ WHERE g.institution_id IS DISTINCT FROM c.institution_id
+UNION ALL
+SELECT 'grade_teacher_membership_missing_or_role_invalid', COUNT(*)::BIGINT
+  FROM public.grades g
+  LEFT JOIN public.institution_users iu
+    ON iu.user_id = g.teacher_id
+   AND iu.institution_id = g.institution_id
+   AND iu.role_in_inst IN ('teacher', 'admin')
+ WHERE g.institution_id IS NOT NULL AND iu.user_id IS NULL
+UNION ALL
+SELECT 'assignment_teacher_membership_missing_or_role_invalid', COUNT(*)::BIGINT
+  FROM public.assignments a
+  JOIN public.courses c ON c.course_id = a.course_id
+  LEFT JOIN public.institution_users iu
+    ON iu.user_id = a.teacher_id
+   AND iu.institution_id = c.institution_id
+   AND iu.role_in_inst IN ('teacher', 'admin')
+ WHERE c.institution_id IS NOT NULL AND iu.user_id IS NULL
+UNION ALL
+SELECT 'attendance_student_membership_missing_or_role_invalid', COUNT(*)::BIGINT
+  FROM public.attendance a
+  JOIN public.courses c ON c.course_id = a.course_id
+  LEFT JOIN public.institution_users iu
+    ON iu.user_id = a.student_id
+   AND iu.institution_id = c.institution_id
+   AND iu.role_in_inst = 'student'
+ WHERE c.institution_id IS NOT NULL AND iu.user_id IS NULL
+UNION ALL
+SELECT 'attendance_teacher_membership_missing_or_role_invalid', COUNT(*)::BIGINT
+  FROM public.attendance a
+  JOIN public.courses c ON c.course_id = a.course_id
+  LEFT JOIN public.institution_users iu
+    ON iu.user_id = a.teacher_id
+   AND iu.institution_id = c.institution_id
+   AND iu.role_in_inst IN ('teacher', 'admin')
+ WHERE c.institution_id IS NOT NULL AND iu.user_id IS NULL;
 
 REVOKE ALL ON TABLE public.v_ruya_integrity_findings FROM PUBLIC, ruya_app, ruya_readonly;
 GRANT SELECT ON TABLE public.v_ruya_integrity_findings TO ruya_migrate;
