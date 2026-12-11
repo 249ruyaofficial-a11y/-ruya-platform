@@ -56,31 +56,31 @@ class AuditRepository implements AuditRepositoryInterface
         }
 
         if (!empty($filters['user_id'])) {
-            $conditions[] = 'user_id = ?';
+            $conditions[] = 'a.user_id = ?';
             $types .= 'i'; $params[] = $filters['user_id'];
         }
         if (!empty($filters['action'])) {
-            $conditions[] = 'action = ?';
+            $conditions[] = 'a.action = ?';
             $types .= 's'; $params[] = $filters['action'];
         }
         if (!empty($filters['entity_type'])) {
-            $conditions[] = 'entity_type = ?';
+            $conditions[] = 'a.entity_type = ?';
             $types .= 's'; $params[] = $filters['entity_type'];
         }
         if (!empty($filters['entity_id'])) {
-            $conditions[] = 'entity_id = ?';
+            $conditions[] = 'a.entity_id = ?';
             $types .= 'i'; $params[] = $filters['entity_id'];
         }
         if (!empty($filters['severity'])) {
-            $conditions[] = 'severity = ?';
+            $conditions[] = 'a.severity = ?';
             $types .= 's'; $params[] = $filters['severity'];
         }
         if (!empty($filters['from'])) {
-            $conditions[] = 'created_at >= ?';
+            $conditions[] = 'a.created_at >= ?';
             $types .= 's'; $params[] = $filters['from'];
         }
         if (!empty($filters['to'])) {
-            $conditions[] = 'created_at <= ?';
+            $conditions[] = 'a.created_at <= ?';
             $types .= 's'; $params[] = $filters['to'];
         }
 
