@@ -83,10 +83,13 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertSame(2, (int)$authLookup['total']);
     }
 
-    public function test_authentication_role_cannot_read_tenant_business_tables(): void
+    public function test_authentication_role_has_no_privilege_on_tenant_business_tables(): void
     {
-        $this->expectException(\PDOException::class);
-        AuthDatabase::fetchOne('SELECT course_id FROM courses LIMIT 1');
+        $privilege = AuthDatabase::fetchOne(
+            "SELECT has_table_privilege(current_user, 'public.courses', 'SELECT') AS can_read"
+        );
+
+        $this->assertFalse(filter_var($privilege['can_read'], FILTER_VALIDATE_BOOLEAN));
     }
 
     public function test_identity_role_creates_user_and_first_membership_atomically(): void
