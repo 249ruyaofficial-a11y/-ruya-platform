@@ -1,7 +1,8 @@
 # Migration order
 
 The CLI migration runner discovers every `.sql` file in this directory and applies
-pending files in lexicographical filename order. The numeric prefixes are therefore
+approved pending files in lexicographical filename order. Files whose header contains
+`-- RUYA-MIGRATION: MANUAL-REVIEW` are listed as manual-review items and never auto-applied. The numeric prefixes are therefore
 part of the migration contract; do not renumber or reorder an already released file.
 
 Current sequence:
@@ -12,7 +13,7 @@ Current sequence:
 - `005_db_optimization.sql`
 - `006_missing_indexes.sql`
 - `007_exam_system.sql`
-- `007b_security_logging.sql`
+- `007b_security_logging.sql` — manual review only; not approved for automatic execution.
 - `008_db_integrity.sql`
 - `008b_saas_preparation.sql`
 - `009_pg_integrity.sql`
