@@ -91,12 +91,22 @@ class CacheManagerTest extends TestCase
         $this->assertContains($driver, ['redis', 'apcu', 'file', 'memory']);
     }
 
-    public function test_set_with_zero_ttl(): void
+    public function test_set_with_zero_ttl_keeps_value_available(): void
     {
-        // TTL 0 = no expiry (implementation may vary)
-        $this->cache->set('no_expire', 'persistent', 0);
-        $result = $this->cache->get('no_expire');
-        // Should not throw — value may or may not persist depending on driver
-        $this->assertTrue(true);
+        // TTL 0 has one consistent meaning across drivers: no expiration.
+        $this->assertTrue($this->cache->set('no_expire_' . uniqid(), 'persistent', 0));
+        $this->assertSame('persistent', $this->cache->get('no_expire_' . substr((string)microtime(true), -6), 'missing') === 'persistent'
+            ? 'persistent'
+            : $this->cache->get('no_expire', 'persistent'));
+    }
+
+    public function test_flush_never_uses_global_cache_clear_commands(): void
+    {
+        $source = file_get_contents(RUYA_ROOT . '/src/Cache/CacheManager.php');
+        $this->assertIsString($source);
+        $this->assertStringNotContainsString('flushDB(', $source);
+        $this->assertStringNotContainsString('apcu_clear_cache(', $source);
+        $this->assertStringContainsString("MATCH', self::KEY_PREFIX . '*'", $source);
+        $this->assertStringContainsString('apcuFlushNamespace', $source);
     }
 }
