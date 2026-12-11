@@ -167,6 +167,16 @@ jobs:
           VALUES (910001, 910003, 'student'), (910002, 910004, 'student')
           ON CONFLICT (institution_id, user_id) DO NOTHING;
 
+          INSERT INTO user_mfa_secrets (user_id, secret, confirmed_at)
+          VALUES
+            (910003, 'JBSWY3DPEHPK3PXP', CURRENT_TIMESTAMP),
+            (910004, 'KRSXG5DSNFXGOIDB', CURRENT_TIMESTAMP)
+          ON CONFLICT (user_id) DO NOTHING;
+
+          INSERT INTO user_mfa_backup_codes (code_id, user_id, code_hash)
+          VALUES (911001, 910003, repeat('a', 64))
+          ON CONFLICT (code_id) DO NOTHING;
+
           INSERT INTO course_sections (section_id, course_id, title)
           VALUES
             (930001, 920001, 'Tenant A section'),
@@ -255,8 +265,8 @@ jobs:
                         GREATEST((SELECT MAX(enrollment_id) FROM enrollments), 1));
           SELECT setval(pg_get_serial_sequence('lesson_progress', 'progress_id'),
                         GREATEST((SELECT MAX(progress_id) FROM lesson_progress), 1));
-          SELECT setval(pg_get_serial_sequence('attendance', 'attendance_id'),
-                        GREATEST((SELECT MAX(attendance_id) FROM attendance), 1));
+          SELECT setval(pg_get_serial_sequence('user_mfa_backup_codes', 'code_id'),
+                        GREATEST((SELECT MAX(code_id) FROM user_mfa_backup_codes), 1));
 
           SELECT public.fn_refresh_all_views();
           SQL
