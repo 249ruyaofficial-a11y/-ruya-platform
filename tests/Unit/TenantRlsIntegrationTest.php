@@ -49,6 +49,21 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertSame(['Tenant B course'], array_column($tenantB, 'title'));
     }
 
+    public function test_institutions_table_is_scoped_by_institution_primary_key(): void
+    {
+        $tenantA = TenantContext::as(910001, fn() =>
+            $this->db->fetchAll(
+                'SELECT institution_id FROM institutions WHERE institution_id IN (?, ?) ORDER BY institution_id',
+                'ii', 910001, 910002
+            )
+        );
+
+        $this->assertSame([910001], array_map(
+            'intval',
+            array_column($tenantA, 'institution_id')
+        ));
+    }
+
     public function test_cross_tenant_insert_is_rejected_by_postgresql(): void
     {
         $result = TenantContext::as(910001, fn() =>
