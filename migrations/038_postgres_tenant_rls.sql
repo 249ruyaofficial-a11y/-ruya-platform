@@ -228,7 +228,10 @@ BEGIN
     DROP POLICY IF EXISTS ruya_users_auth_update ON public.users;
     DROP POLICY IF EXISTS ruya_users_app_select ON public.users;
     DROP POLICY IF EXISTS ruya_users_app_update ON public.users;
+    DROP POLICY IF EXISTS ruya_users_migration_access ON public.users;
 
+    CREATE POLICY ruya_users_migration_access ON public.users
+        FOR ALL TO ruya_migrate USING (true) WITH CHECK (true);
     CREATE POLICY ruya_users_auth_select ON public.users
         FOR SELECT TO ruya_auth USING (true);
     CREATE POLICY ruya_users_auth_insert ON public.users
