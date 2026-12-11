@@ -138,7 +138,7 @@ jobs:
         run: |
           set -euo pipefail
           psql -h 127.0.0.1 -U postgres -d ruya_test -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $ruya_privilege_check$
           BEGIN
               IF NOT has_table_privilege('ruya_app', 'public.security_events', 'SELECT')
                  OR NOT has_table_privilege('ruya_app', 'public.security_events', 'INSERT') THEN
@@ -149,7 +149,7 @@ jobs:
                   RAISE EXCEPTION 'ruya_app must not UPDATE or DELETE security_events';
               END IF;
           END;
-          $;
+          $ruya_privilege_check$;
           SQL
       - name: Discover unit tests
         env:
