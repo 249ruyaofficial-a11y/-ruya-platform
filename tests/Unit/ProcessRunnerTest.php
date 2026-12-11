@@ -65,7 +65,7 @@ class ProcessRunnerTest extends TestCase
             // gzip blocks opening/reading this FIFO until a writer connects.
             // No shell or extra executable is involved; ProcessRunner must
             // terminate the allowed gzip process at the one-second deadline.
-            $this->expectException(\\RuntimeException::class);
+            $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessageMatches('/انتهت مهلة/');
             ProcessRunner::run('gzip', ['-c', $fifo], [], 1, 'test_timeout');
         } finally {
