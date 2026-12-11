@@ -536,10 +536,11 @@ AS
 SELECT cache.*
   FROM public.mv_student_progress_cache cache
   JOIN public.courses c ON c.course_id = cache.course_id
-  JOIN public.institution_users iu ON iu.user_id = cache.student_id
+  JOIN public.enrollments e
+    ON e.student_id = cache.student_id AND e.course_id = cache.course_id
  WHERE public.ruya_session_bypass()
     OR (
-        iu.institution_id = public.ruya_rls_tenant_id()
+        e.institution_id = public.ruya_rls_tenant_id()
         AND (
             c.institution_id = public.ruya_rls_tenant_id()
             OR (c.institution_id IS NULL AND c.access_type = 'public')
@@ -564,10 +565,7 @@ SELECT cache.*
  WHERE public.ruya_session_bypass()
     OR (
         iu.institution_id = public.ruya_rls_tenant_id()
-        AND (
-            c.institution_id = public.ruya_rls_tenant_id()
-            OR (c.institution_id IS NULL AND c.access_type = 'public')
-        )
+        AND c.institution_id = public.ruya_rls_tenant_id()
     );
 
 CREATE OR REPLACE VIEW public.mv_quiz_performance
