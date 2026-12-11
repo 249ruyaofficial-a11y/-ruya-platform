@@ -95,7 +95,7 @@ class MigrateRunnerTest extends TestCase
         $this->assertFileExists($file);
         $header = file_get_contents($file, false, null, 0, 2048);
         $this->assertMatchesRegularExpression(
-            '/^\\s*--\\s*RUYA-MIGRATION:\\s*MANUAL-REVIEW\\s*$/mi',
+            '/^\s*--\s*RUYA-MIGRATION:\s*MANUAL-REVIEW\s*$/mi',
             $header
         );
 
