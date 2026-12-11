@@ -86,6 +86,39 @@ BEGIN
 END;
 $$;
 
+-- Keep a quiz's institution exactly aligned with its parent course.
+-- This also closes the nullable-side loophole of a composite foreign key:
+-- a NULL institution_id must not weaken tenant ownership for a private course.
+CREATE OR REPLACE FUNCTION public.ruya_sync_quiz_institution()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_course_institution INTEGER;
+BEGIN
+    SELECT c.institution_id
+      INTO v_course_institution
+      FROM public.courses c
+     WHERE c.course_id = NEW.course_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Quiz course does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    NEW.institution_id := v_course_institution;
+    RETURN NEW;
+END;
+$ruya$;
+
+DROP TRIGGER IF EXISTS trg_ruya_sync_quiz_institution ON public.quizzes;
+CREATE TRIGGER trg_ruya_sync_quiz_institution
+    BEFORE INSERT OR UPDATE OF course_id, institution_id
+    ON public.quizzes
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_sync_quiz_institution();
+
 -- -----------------------------------------------------
 -- 3. Exam answer integrity and tenant row security.
 -- quiz_id is derived from the attempt by a trigger, so the
