@@ -65,7 +65,7 @@ usort($files, fn($a, $b) => basename($a) <=> basename($b)); // ترتيب أبج
 function isManualReviewMigration(string $file): bool {
     $header = file_get_contents($file, false, null, 0, 2048);
     return is_string($header)
-        && preg_match('/^\\s*--\\s*RUYA-MIGRATION:\\s*MANUAL-REVIEW\\s*$/mi', $header) === 1;
+        && preg_match('/^\s*--\s*RUYA-MIGRATION:\s*MANUAL-REVIEW\s*$/mi', $header) === 1;
 }
 
 // ─── STATUS mode ─────────────────────────────────────
