@@ -26,7 +26,6 @@ class AuditRepositoryTest extends TestCase
         $repo = new AuditRepository();
         $ref  = new \ReflectionClass(AuditRepository::class);
         $m    = $ref->getMethod('buildFilterConditions');
-        $m->setAccessible(true);
         return $m->invoke($repo, $filters);
     }
 
