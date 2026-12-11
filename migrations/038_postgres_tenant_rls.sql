@@ -22,20 +22,67 @@ RETURNS BOOLEAN
 LANGUAGE SQL
 STABLE
 PARALLEL SAFE
-AS $
+AS $ruya_bypass_fn$
     SELECT current_user = 'ruya_migrate'
         OR current_setting('ruya.tenant_bypass', true) = 'on'
-$;
+$ruya_bypass_fn$;
 
 REVOKE ALL ON FUNCTION public.ruya_rls_tenant_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ruya_rls_bypass() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ruya_rls_tenant_id() TO ruya_app, ruya_readonly, ruya_migrate;
 GRANT EXECUTE ON FUNCTION public.ruya_rls_bypass() TO ruya_app, ruya_readonly, ruya_migrate;
 
-DO $
+DO $ruya_rls_migration$
 DECLARE
     item RECORD;
 BEGIN
+
+    -- Backfill legacy tenant ownership only when membership is unambiguous.
+    WITH unique_student_membership AS (
+        SELECT user_id, MIN(institution_id) AS institution_id
+        FROM public.institution_users
+        WHERE role_in_inst = 'student'
+        GROUP BY user_id
+        HAVING COUNT(DISTINCT institution_id) = 1
+    )
+    UPDATE public.payment_receipts pr
+       SET institution_id = m.institution_id
+      FROM unique_student_membership m
+     WHERE pr.student_id = m.user_id AND pr.institution_id IS NULL;
+
+    WITH unique_student_membership AS (
+        SELECT user_id, MIN(institution_id) AS institution_id
+        FROM public.institution_users
+        WHERE role_in_inst = 'student'
+        GROUP BY user_id
+        HAVING COUNT(DISTINCT institution_id) = 1
+    )
+    UPDATE public.student_requests sr
+       SET institution_id = m.institution_id
+      FROM unique_student_membership m
+     WHERE sr.student_id = m.user_id AND sr.institution_id IS NULL;
+
+    WITH unique_user_membership AS (
+        SELECT user_id, MIN(institution_id) AS institution_id
+        FROM public.institution_users
+        GROUP BY user_id
+        HAVING COUNT(DISTINCT institution_id) = 1
+    )
+    UPDATE public.audit_logs al
+       SET institution_id = m.institution_id
+      FROM unique_user_membership m
+     WHERE al.user_id = m.user_id AND al.institution_id IS NULL;
+
+    WITH unique_user_membership AS (
+        SELECT user_id, MIN(institution_id) AS institution_id
+        FROM public.institution_users
+        GROUP BY user_id
+        HAVING COUNT(DISTINCT institution_id) = 1
+    )
+    UPDATE public.upload_audit_log ul
+       SET institution_id = m.institution_id
+      FROM unique_user_membership m
+     WHERE ul.user_id = m.user_id AND ul.institution_id IS NULL;
     -- Automatically cover every public table that carries institution_id,
     -- including tenant tables introduced by previous SaaS/job migrations.
     FOR item IN
@@ -60,6 +107,17 @@ BEGIN
             item.table_name
         );
     END LOOP;
+
+    -- Institution-neutral announcements targeted to everyone remain readable.
+    IF to_regclass('public.announcements') IS NOT NULL THEN
+        DROP POLICY IF EXISTS ruya_global_announcements_select ON public.announcements;
+        CREATE POLICY ruya_global_announcements_select ON public.announcements
+            FOR SELECT
+            USING (
+                public.ruya_rls_bypass()
+                OR (institution_id IS NULL AND target_role = 'all')
+            );
+    END IF;
 
     -- Public catalogue courses are readable without an institution, but
     -- tenant users cannot create or mutate institution-neutral courses.
@@ -401,6 +459,6 @@ BEGIN
             );
     END IF;
 END;
-$$;
+$ruya_rls_migration$;
 
 SELECT 'Migration 038 complete: PostgreSQL tenant RLS policies enabled' AS status;
