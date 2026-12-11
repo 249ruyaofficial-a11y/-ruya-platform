@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_lp_student_completed
 
 -- ParentController::getChildAttendance() — last 30 days filter
 CREATE INDEX IF NOT EXISTS idx_att_student_date_range
-    ON attendance (student_id, attendance_date DESC)
+    ON attendance (student_id, date DESC)
     INCLUDE (status);
 
 -- InstitutionController::getTeachers() — correlated subquery
