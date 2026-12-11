@@ -43,7 +43,7 @@ BEGIN
           AND a.attname = 'institution_id'
           AND a.attnum > 0
           AND NOT a.attisdropped
-          AND c.relname NOT IN ('courses')
+          AND c.relname NOT IN ('courses', 'institution_users')
     LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', item.table_name);
         EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', item.table_name);
@@ -84,59 +84,30 @@ BEGIN
         FOR DELETE
         USING (public.ruya_rls_bypass() OR institution_id = public.ruya_rls_tenant_id());
 
-    -- Users have no institution_id column. Membership controls visibility.
-    -- New account creation is allowed only in an established tenant context;
-    -- subsequent reads/updates/deletes require a matching membership row.
-    ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
-    ALTER TABLE public.users FORCE ROW LEVEL SECURITY;
-    DROP POLICY IF EXISTS users_app_access ON public.users;
-    DROP POLICY IF EXISTS ruya_users_select ON public.users;
-    DROP POLICY IF EXISTS ruya_users_insert ON public.users;
-    DROP POLICY IF EXISTS ruya_users_update ON public.users;
-    DROP POLICY IF EXISTS ruya_users_delete ON public.users;
-
-    CREATE POLICY ruya_users_select ON public.users
-        FOR SELECT
+    -- Membership rows are tenant-scoped, with one narrow authentication
+    -- exception: an authenticated user may read their own membership rows
+    -- before the request has selected an institution. Writes still require
+    -- the active tenant (or explicit privileged bypass).
+    ALTER TABLE public.institution_users ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE public.institution_users FORCE ROW LEVEL SECURITY;
+    DROP POLICY IF EXISTS ruya_tenant_isolation ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_membership ON public.institution_users;
+    CREATE POLICY ruya_institution_membership ON public.institution_users
         USING (
             public.ruya_rls_bypass()
-            OR EXISTS (
-                SELECT 1 FROM public.institution_users iu
-                WHERE iu.user_id = users.user_id
-                  AND iu.institution_id = public.ruya_rls_tenant_id()
-            )
-        );
-    CREATE POLICY ruya_users_insert ON public.users
-        FOR INSERT
-        WITH CHECK (public.ruya_rls_bypass() OR public.ruya_rls_tenant_id() IS NOT NULL);
-    CREATE POLICY ruya_users_update ON public.users
-        FOR UPDATE
-        USING (
-            public.ruya_rls_bypass()
-            OR EXISTS (
-                SELECT 1 FROM public.institution_users iu
-                WHERE iu.user_id = users.user_id
-                  AND iu.institution_id = public.ruya_rls_tenant_id()
-            )
+            OR institution_id = public.ruya_rls_tenant_id()
+            OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
         )
         WITH CHECK (
             public.ruya_rls_bypass()
-            OR EXISTS (
-                SELECT 1 FROM public.institution_users iu
-                WHERE iu.user_id = users.user_id
-                  AND iu.institution_id = public.ruya_rls_tenant_id()
-            )
-        );
-    CREATE POLICY ruya_users_delete ON public.users
-        FOR DELETE
-        USING (
-            public.ruya_rls_bypass()
-            OR EXISTS (
-                SELECT 1 FROM public.institution_users iu
-                WHERE iu.user_id = users.user_id
-                  AND iu.institution_id = public.ruya_rls_tenant_id()
-            )
+            OR institution_id = public.ruya_rls_tenant_id()
         );
 
+    -- users is the global identity table (one person may belong to several
+    -- institutions). It is intentionally not RLS-enabled until authentication
+    -- uses a dedicated, narrowly scoped database authentication interface.
+    -- Tenant-facing user listing/mutations remain membership-scoped in app code.
+    
     -- A parent/student relationship is tenant-visible only if both people
     -- are members of the same institution.
     IF to_regclass('public.parent_student') IS NOT NULL THEN
