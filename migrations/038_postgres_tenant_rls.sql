@@ -120,6 +120,16 @@ BEGIN
         );
     END LOOP;
 
+    -- Anonymous authentication/security events may be written with no tenant,
+    -- but remain unreadable to tenant roles. Tenant-scoped audit rows use the
+    -- automatic institution_id policy above.
+    IF to_regclass('public.audit_logs') IS NOT NULL THEN
+        DROP POLICY IF EXISTS ruya_audit_log_system_insert ON public.audit_logs;
+        CREATE POLICY ruya_audit_log_system_insert ON public.audit_logs
+            FOR INSERT TO ruya_app
+            WITH CHECK (institution_id IS NULL);
+    END IF;
+
     -- Institution-neutral announcements targeted to everyone remain readable.
     IF to_regclass('public.announcements') IS NOT NULL THEN
         DROP POLICY IF EXISTS ruya_global_announcements_select ON public.announcements;
@@ -513,7 +523,9 @@ BEGIN
         ALTER TABLE public.security_events ENABLE ROW LEVEL SECURITY;
         ALTER TABLE public.security_events FORCE ROW LEVEL SECURITY;
         DROP POLICY IF EXISTS ruya_security_events_tenant ON public.security_events;
+        DROP POLICY IF EXISTS ruya_security_events_insert ON public.security_events;
         CREATE POLICY ruya_security_events_tenant ON public.security_events
+            FOR SELECT
             USING (
                 public.ruya_rls_bypass()
                 OR EXISTS (
@@ -521,9 +533,12 @@ BEGIN
                     WHERE iu.user_id = security_events.user_id
                       AND iu.institution_id = public.ruya_rls_tenant_id()
                 )
-            )
+            );
+        CREATE POLICY ruya_security_events_insert ON public.security_events
+            FOR INSERT
             WITH CHECK (
                 public.ruya_rls_bypass()
+                OR user_id IS NULL
                 OR EXISTS (
                     SELECT 1 FROM public.institution_users iu
                     WHERE iu.user_id = security_events.user_id
@@ -551,7 +566,9 @@ BEGIN
         ALTER TABLE public.activity_log ENABLE ROW LEVEL SECURITY;
         ALTER TABLE public.activity_log FORCE ROW LEVEL SECURITY;
         DROP POLICY IF EXISTS ruya_activity_log_tenant ON public.activity_log;
+        DROP POLICY IF EXISTS ruya_activity_log_insert ON public.activity_log;
         CREATE POLICY ruya_activity_log_tenant ON public.activity_log
+            FOR SELECT
             USING (
                 public.ruya_rls_bypass()
                 OR EXISTS (
@@ -559,9 +576,12 @@ BEGIN
                     WHERE iu.user_id = activity_log.user_id
                       AND iu.institution_id = public.ruya_rls_tenant_id()
                 )
-            )
+            );
+        CREATE POLICY ruya_activity_log_insert ON public.activity_log
+            FOR INSERT
             WITH CHECK (
                 public.ruya_rls_bypass()
+                OR user_id IS NULL
                 OR EXISTS (
                     SELECT 1 FROM public.institution_users iu
                     WHERE iu.user_id = activity_log.user_id
