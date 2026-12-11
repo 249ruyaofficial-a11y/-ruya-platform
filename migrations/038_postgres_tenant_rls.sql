@@ -36,6 +36,7 @@ GRANT EXECUTE ON FUNCTION public.ruya_rls_bypass() TO ruya_app, ruya_readonly, r
 -- and perform only the narrow password-reset/token-revocation updates.
 GRANT SELECT, INSERT ON public.users TO ruya_auth;
 GRANT USAGE, SELECT ON SEQUENCE users_user_id_seq TO ruya_auth;
+GRANT USAGE, SELECT ON SEQUENCE institution_users_id_seq TO ruya_auth;
 GRANT SELECT, INSERT ON public.institution_users TO ruya_auth;
 GRANT SELECT ON public.roles, public.api_tokens, public.password_resets TO ruya_auth;
 GRANT DELETE ON public.password_resets TO ruya_auth;
