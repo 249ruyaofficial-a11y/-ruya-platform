@@ -134,6 +134,44 @@ class TenantRlsIntegrationTest extends TestCase
         );
     }
 
+    public function test_cached_query_results_never_cross_tenant_context(): void
+    {
+        $sql = "SELECT c.title, series.n
+                FROM public.courses c
+                CROSS JOIN generate_series(1, 6) AS series(n)
+                WHERE c.course_id IN (?, ?)
+                ORDER BY c.course_id, series.n /* tenant cache isolation */";
+
+        $this->db->clearCache();
+        $tenantA = TenantContext::as(910001, fn() =>
+            $this->db->cachedFetchAll(60, $sql, 'ii', 920001, 920002)
+        );
+        $tenantB = TenantContext::as(910002, fn() =>
+            $this->db->cachedFetchAll(60, $sql, 'ii', 920001, 920002)
+        );
+
+        $this->assertSame(array_fill(0, 6, 'Tenant A course'), array_column($tenantA, 'title'));
+        $this->assertSame(array_fill(0, 6, 'Tenant B course'), array_column($tenantB, 'title'));
+    }
+
+    public function test_cached_pre_tenant_memberships_are_separated_by_user(): void
+    {
+        $sql = "SELECT iu.institution_id, series.n
+                FROM public.institution_users iu
+                CROSS JOIN generate_series(1, 6) AS series(n)
+                WHERE iu.role_in_inst = 'student'
+                ORDER BY iu.institution_id, series.n /* user cache isolation */";
+
+        $this->db->clearCache();
+        $_SESSION['user_id'] = 910003;
+        $userA = $this->db->cachedFetchAll(60, $sql);
+        $_SESSION['user_id'] = 910004;
+        $userB = $this->db->cachedFetchAll(60, $sql);
+
+        $this->assertSame(array_fill(0, 6, 910001), array_map('intval', array_column($userA, 'institution_id')));
+        $this->assertSame(array_fill(0, 6, 910002), array_map('intval', array_column($userB, 'institution_id')));
+    }
+
     public function test_missing_tenant_context_fails_closed_for_private_courses(): void
     {
         TenantContext::reset();
