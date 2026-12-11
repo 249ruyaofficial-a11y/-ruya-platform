@@ -219,7 +219,7 @@ CREATE OR REPLACE FUNCTION public.ruya_set_course_child_tenant_id()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $function$
 DECLARE
     v_institution_id INTEGER;
 BEGIN
@@ -242,13 +242,13 @@ BEGIN
     NEW.institution_id := v_institution_id;
     RETURN NEW;
 END;
-$;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.ruya_set_quiz_attempt_tenant_id()
 RETURNS TRIGGER
 LANGUAGE plpgsql
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $function$
 DECLARE
     v_institution_id INTEGER;
 BEGIN
@@ -271,7 +271,7 @@ BEGIN
     NEW.institution_id := v_institution_id;
     RETURN NEW;
 END;
-$;
+$function$;
 
 DROP TRIGGER IF EXISTS trg_ruya_assignments_tenant_id ON public.assignments;
 CREATE TRIGGER trg_ruya_assignments_tenant_id
