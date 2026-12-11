@@ -12,8 +12,8 @@ ALTER TABLE roles
     ALTER COLUMN permissions TYPE JSONB
     USING permissions::JSONB;
 
--- users.custom_permissions
-ALTER TABLE users
+-- institution_staff.custom_permissions (defined on institution_staff in ruya_v3.sql)
+ALTER TABLE institution_staff
     ALTER COLUMN custom_permissions TYPE JSONB
     USING custom_permissions::JSONB;
 
@@ -47,16 +47,6 @@ ALTER TABLE security_events
     ALTER COLUMN details TYPE JSONB
     USING details::JSONB;
 
--- institution_subscriptions.features_json (migration 008)
-ALTER TABLE institution_subscriptions
-    ALTER COLUMN features_json TYPE JSONB
-    USING features_json::JSONB;
-
--- users.metadata (migration 007)
-ALTER TABLE users
-    ALTER COLUMN metadata TYPE JSONB
-    USING metadata::JSONB;
-
 -- ══════════════════════════════════════════════════
 -- 2. GIN Indexes on JSONB columns
 -- يتيح البحث السريع داخل JSON بدون sequential scan
@@ -65,8 +55,8 @@ ALTER TABLE users
 CREATE INDEX IF NOT EXISTS gin_roles_permissions
     ON roles USING GIN (permissions);
 
-CREATE INDEX IF NOT EXISTS gin_users_custom_permissions
-    ON users USING GIN (custom_permissions)
+CREATE INDEX IF NOT EXISTS gin_institution_staff_custom_permissions
+    ON institution_staff USING GIN (custom_permissions)
     WHERE custom_permissions IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS gin_courses_tags
