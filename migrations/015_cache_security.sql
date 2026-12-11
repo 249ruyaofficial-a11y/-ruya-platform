@@ -41,10 +41,28 @@ ALTER TABLE users      ENABLE ROW LEVEL SECURITY;
 
 -- Default permissive policy (app-level enforced via institution_id)
 -- Fine-grained policies applied per deployment
-CREATE POLICY IF NOT EXISTS courses_app_access ON courses
-    USING (true); -- app enforces institution isolation
+DO $
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'courses'
+          AND policyname = 'courses_app_access'
+    ) THEN
+        CREATE POLICY courses_app_access ON courses
+            USING (true); -- legacy app-enforced access; not a tenant boundary
+    END IF;
 
-CREATE POLICY IF NOT EXISTS users_app_access ON users
-    USING (true);
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema()
+          AND tablename = 'users'
+          AND policyname = 'users_app_access'
+    ) THEN
+        CREATE POLICY users_app_access ON users
+            USING (true); -- legacy app-enforced access; not a tenant boundary
+    END IF;
+END
+$;
 
 COMMENT ON FUNCTION cleanup_expired_sessions IS 'Call periodically to clean rate limit records';
