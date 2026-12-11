@@ -41,10 +41,10 @@ class UserModel extends BaseModel {
     }
 
     public function findByEmail(string $email): ?array {
-        return $this->db->fetchOne(
+        return AuthDatabase::fetchOne(
             "SELECT u.user_id, u.username, u.email, u.phone, u.role_id, u.is_active, u.avatar_url, u.last_login, u.last_ip, u.created_at, u.password, r.role_name, r.role_label
              FROM users u JOIN roles r ON u.role_id=r.role_id
-             WHERE u.email=? AND u.is_active=TRUE LIMIT 1",
+             WHERE u.email=? AND u.is_active=TRUE AND u.deleted_at IS NULL LIMIT 1",
             's', $email
         );
     }
@@ -87,7 +87,7 @@ class UserModel extends BaseModel {
     }
 
     public function emailExists(string $email, int $excludeId = 0): bool {
-        $user = $this->db->fetchOne(
+        $user = AuthDatabase::fetchOne(
             "SELECT user_id FROM users WHERE email=? AND user_id!=? LIMIT 1",
             'si', $email, $excludeId
         );
@@ -143,31 +143,21 @@ class UserModel extends BaseModel {
      */
     public function create(array $data): int {
         $tenantId = TenantContext::id();
-        if ($tenantId !== null && in_array((int)($data['role_id'] ?? ROLE_STUDENT), [ROLE_OWNER, ROLE_ADMIN], true)) {
-            throw new \RuntimeException('Tenant administrators cannot create platform-level accounts');
+        $roleId = (int)($data['role_id'] ?? ROLE_STUDENT);
+        if ($tenantId !== null && in_array($roleId, [ROLE_OWNER, ROLE_ADMIN], true)) {
+            throw new \\RuntimeException('Tenant administrators cannot create platform-level accounts');
         }
 
-        return $this->db->transaction(function () use ($data, $tenantId): int {
-            $id = parent::create($data);
-            if (!$id) throw new \RuntimeException('Failed to create user');
+        $roleInInstitution = $tenantId === null ? null : match ($roleId) {
+            ROLE_INSTITUTION => 'admin',
+            ROLE_TEACHER => 'teacher',
+            ROLE_PARENT => 'parent',
+            default => 'student',
+        };
 
-            if ($tenantId !== null) {
-                $roleInInstitution = match ((int)($data['role_id'] ?? ROLE_STUDENT)) {
-                    ROLE_INSTITUTION => 'admin',
-                    ROLE_TEACHER => 'teacher',
-                    ROLE_PARENT => 'parent',
-                    default => 'student',
-                };
-                $linked = $this->db->query(
-                    'INSERT INTO institution_users (institution_id, user_id, role_in_inst) VALUES (?, ?, ?) ON CONFLICT (institution_id, user_id) DO NOTHING',
-                    'iis', $tenantId, $id, $roleInInstitution
-                );
-                if ($linked === false) {
-                    throw new \RuntimeException('Failed to link the new user to the current institution');
-                }
-            }
-            return $id;
-        });
+        // The dedicated identity role creates the user and first membership
+        // atomically; ruya_app never receives global INSERT rights on users.
+        return AuthDatabase::createUser($data, $tenantId, $roleInInstitution);
     }
 
     /**
