@@ -68,9 +68,7 @@ GRANT ALL ON SCHEMA public                  TO ruya_migrate;
 -- activity_log و security_events: app يكتب فقط، لا يحذف
 -- ══════════════════════════════════════════════════
 REVOKE DELETE ON activity_log    FROM ruya_app;
-REVOKE DELETE ON security_events FROM ruya_app;
 REVOKE UPDATE ON activity_log    FROM ruya_app;
-REVOKE UPDATE ON security_events FROM ruya_app;
 
 -- ══════════════════════════════════════════════════
 -- 7. Password protection on users table
@@ -126,16 +124,15 @@ RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
     -- تسجيل last_login updates كـ audit event
     IF OLD.last_login IS DISTINCT FROM NEW.last_login THEN
-        INSERT INTO security_events (
-            event_type, user_id, ip_address, details, created_at
+        INSERT INTO audit_logs (
+            user_id, action, entity_type, entity_id, old_data, new_data, created_at
         ) VALUES (
-            'login_update',
             NEW.user_id,
-            NEW.last_ip,
-            jsonb_build_object(
-                'prev_login', OLD.last_login,
-                'new_login',  NEW.last_login
-            ),
+            'user.login_timestamp_updated',
+            'users',
+            NEW.user_id,
+            jsonb_build_object('last_login', OLD.last_login),
+            jsonb_build_object('last_login', NEW.last_login),
             NOW()
         );
     END IF;
