@@ -191,6 +191,9 @@ DECLARE
     v_month_end    TIMESTAMPTZ;
     i              INT;
 BEGIN
+    -- Serialize concurrent maintenance runs so partitions are not dropped twice.
+    PERFORM pg_advisory_xact_lock(hashtext('ruya.activity_log.cleanup'), 0);
+
     -- Reconcile the rolling retention window and provision future partitions.
     FOR i IN -3..3 LOOP
         PERFORM public.activity_log_ensure_partition(
@@ -217,7 +220,7 @@ BEGIN
             AT TIME ZONE current_setting('TimeZone');
 
         IF v_month_end <= v_cutoff THEN
-            EXECUTE format('DROP TABLE public.%I', v_part.relname);
+            EXECUTE format('DROP TABLE IF EXISTS public.%I', v_part.relname);
         ELSIF v_month_start < v_cutoff THEN
             EXECUTE format('DELETE FROM public.%I WHERE created_at < $1', v_part.relname)
             USING v_cutoff;
