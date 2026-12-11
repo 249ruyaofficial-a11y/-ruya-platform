@@ -92,6 +92,9 @@ class CacheManagerTest extends TestCase
     {
         $driver = $this->cache->getDriver();
         $this->assertContains($driver, ['redis', 'apcu', 'file', 'memory']);
+        if (getenv('GITHUB_ACTIONS') === 'true') {
+            $this->assertSame('redis', $driver, 'CI must exercise the configured Redis service');
+        }
     }
 
     public function test_set_with_zero_ttl_keeps_value_available(): void
