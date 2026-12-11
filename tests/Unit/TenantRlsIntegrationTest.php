@@ -488,4 +488,42 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertFalse(filter_var($privilege['app_can_read'], FILTER_VALIDATE_BOOLEAN));
     }
 
+    public function test_course_instructor_must_belong_to_the_same_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO courses (institution_id, instructor_id, title) VALUES (?, ?, ?)',
+                'iis', 910001, 910004, 'Cross-tenant instructor course'
+            )
+        );
+
+        $this->assertFalse($result, 'A course cannot be assigned to a user who belongs only to another institution');
+    }
+
+    public function test_grade_teacher_must_belong_to_the_course_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                "INSERT INTO grades (student_id, course_id, teacher_id, institution_id, grade_type, score, max_score)
+                 VALUES (?, ?, ?, ?, 'exam', ?, ?)",
+                'iiiidd', 910003, 920001, 910004, 910001, 90.0, 100.0
+            )
+        );
+
+        $this->assertFalse($result, 'A grade cannot be attributed to a teacher from a different institution');
+    }
+
+    public function test_attendance_teacher_must_belong_to_the_course_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                "INSERT INTO attendance (student_id, course_id, teacher_id, date, status)
+                 VALUES (?, ?, ?, CURRENT_DATE, 'present')",
+                'iii', 910003, 920001, 910004
+            )
+        );
+
+        $this->assertFalse($result, 'Attendance cannot be recorded by a user outside the course institution');
+    }
+
 }
