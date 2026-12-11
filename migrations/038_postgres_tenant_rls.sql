@@ -470,6 +470,7 @@ BEGIN
             WITH CHECK (
                 public.ruya_rls_bypass()
                 OR user_id IS NULL
+                OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
                 OR EXISTS (
                     SELECT 1 FROM public.institution_users iu
                     WHERE iu.user_id = process_audit_log.user_id
