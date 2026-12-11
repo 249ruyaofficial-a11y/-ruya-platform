@@ -27,10 +27,10 @@ CREATE TABLE IF NOT EXISTS subscription_plans (
 INSERT INTO subscription_plans
     (name, slug, price_monthly, price_yearly, max_students, max_teachers, max_courses, max_storage_gb, features_json, is_popular, sort_order)
 VALUES
-    ('مجاني',    'free',       0,     0,     30,   2,   5,   1,   '["quizzes","announcements"]',         0, 1),
-    ('أساسي',   'basic',      49,    470,   150,  10,  25,   5,   '["quizzes","announcements","reports","certificates"]', 0, 2),
-    ('احترافي', 'pro',        149,   1430,  500,  30, 100,  20,   '["quizzes","announcements","reports","certificates","api","white_label","custom_domain"]', 1, 3),
-    ('مؤسسي',   'enterprise', 399,   3830,  9999, 999, 9999, 100, '["all"]', 0, 4);
+    ('مجاني',    'free',       0,     0,     30,   2,   5,   1,   '["quizzes","announcements"]',         FALSE, 1),
+    ('أساسي',   'basic',      49,    470,   150,  10,  25,   5,   '["quizzes","announcements","reports","certificates"]', FALSE, 2),
+    ('احترافي', 'pro',        149,   1430,  500,  30, 100,  20,   '["quizzes","announcements","reports","certificates","api","white_label","custom_domain"]', TRUE, 3),
+    ('مؤسسي',   'enterprise', 399,   3830,  9999, 999, 9999, 100, '["all"]', FALSE, 4);
 
 -- =============================================
 -- 2. جدول اشتراكات المؤسسات (Subscriptions)
