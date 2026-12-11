@@ -55,7 +55,7 @@ class ProcessRunnerTest extends TestCase
         // bounded output, giving a deterministic real process that must be
         // stopped by ProcessRunner's timeout without adding a shell command
         // or a new executable to the production whitelist.
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/انتهت مهلة/');
         ProcessRunner::run('gzip', ['-c', '/dev/zero'], [], 1, 'test_timeout');
     }
