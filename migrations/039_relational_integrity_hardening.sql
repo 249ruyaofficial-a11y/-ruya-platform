@@ -714,4 +714,293 @@ GRANT SELECT ON TABLE public.v_ruya_integrity_findings TO ruya_migrate;
 COMMENT ON VIEW public.v_ruya_integrity_findings IS
     'Count-only report of legacy rows that must be reconciled before VALIDATE CONSTRAINT is run.';
 
+
+-- -----------------------------------------------------
+-- 10. Identity/security tables: user-scoped MFA, API token,
+-- and password-reset data. Pre-authentication operations
+-- use the dedicated ruya_auth connection and an explicit
+-- transaction-local auth user context. Pending-session
+-- consumption is exposed only as a narrow one-time function.
+-- -----------------------------------------------------
+
+-- API tokens belong to one identity. The app can only manage
+-- the current session user's tokens; auth lookup remains hash-based.
+ALTER TABLE public.api_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.api_tokens FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_api_tokens_app_user ON public.api_tokens;
+DROP POLICY IF EXISTS ruya_api_tokens_auth_lookup ON public.api_tokens;
+DROP POLICY IF EXISTS ruya_api_tokens_auth_update ON public.api_tokens;
+DROP POLICY IF EXISTS ruya_api_tokens_migration ON public.api_tokens;
+CREATE POLICY ruya_api_tokens_migration
+    ON public.api_tokens FOR ALL TO ruya_migrate
+    USING (true) WITH CHECK (true);
+CREATE POLICY ruya_api_tokens_app_user
+    ON public.api_tokens FOR ALL TO ruya_app
+    USING (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    );
+CREATE POLICY ruya_api_tokens_auth_lookup
+    ON public.api_tokens FOR SELECT TO ruya_auth
+    USING (true);
+CREATE POLICY ruya_api_tokens_auth_update
+    ON public.api_tokens FOR UPDATE TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+REVOKE ALL ON TABLE public.api_tokens FROM ruya_readonly;
+
+-- Password reset tokens are written/consumed only by ruya_auth.
+ALTER TABLE public.password_resets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_resets FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_password_resets_auth_user ON public.password_resets;
+DROP POLICY IF EXISTS ruya_password_resets_migration ON public.password_resets;
+CREATE POLICY ruya_password_resets_migration
+    ON public.password_resets FOR ALL TO ruya_migrate
+    USING (true) WITH CHECK (true);
+CREATE POLICY ruya_password_resets_auth_user
+    ON public.password_resets FOR ALL TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+REVOKE ALL ON TABLE public.password_resets FROM PUBLIC, ruya_app, ruya_readonly;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.password_resets TO ruya_auth;
+
+-- User MFA secrets are readable by app code only for the authenticated
+-- session user. The auth role can read a secret only after setting the
+-- user ID resolved from a one-time pending login session.
+ALTER TABLE public.user_mfa_secrets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_mfa_secrets FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_mfa_secrets_app_user ON public.user_mfa_secrets;
+DROP POLICY IF EXISTS ruya_mfa_secrets_auth_user ON public.user_mfa_secrets;
+DROP POLICY IF EXISTS ruya_mfa_secrets_migration ON public.user_mfa_secrets;
+CREATE POLICY ruya_mfa_secrets_migration
+    ON public.user_mfa_secrets FOR ALL TO ruya_migrate
+    USING (true) WITH CHECK (true);
+CREATE POLICY ruya_mfa_secrets_app_user
+    ON public.user_mfa_secrets FOR ALL TO ruya_app
+    USING (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    );
+CREATE POLICY ruya_mfa_secrets_auth_user
+    ON public.user_mfa_secrets FOR SELECT TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+REVOKE ALL ON TABLE public.user_mfa_secrets FROM ruya_readonly;
+GRANT SELECT ON TABLE public.user_mfa_secrets TO ruya_auth;
+
+ALTER TABLE public.user_mfa_backup_codes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.user_mfa_backup_codes FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_mfa_backup_app_user ON public.user_mfa_backup_codes;
+DROP POLICY IF EXISTS ruya_mfa_backup_auth_select ON public.user_mfa_backup_codes;
+DROP POLICY IF EXISTS ruya_mfa_backup_auth_update ON public.user_mfa_backup_codes;
+DROP POLICY IF EXISTS ruya_mfa_backup_migration ON public.user_mfa_backup_codes;
+CREATE POLICY ruya_mfa_backup_migration
+    ON public.user_mfa_backup_codes FOR ALL TO ruya_migrate
+    USING (true) WITH CHECK (true);
+CREATE POLICY ruya_mfa_backup_app_user
+    ON public.user_mfa_backup_codes FOR ALL TO ruya_app
+    USING (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.user_id', true), '')::INTEGER
+        AND user_id > 0
+    );
+CREATE POLICY ruya_mfa_backup_auth_select
+    ON public.user_mfa_backup_codes FOR SELECT TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+CREATE POLICY ruya_mfa_backup_auth_update
+    ON public.user_mfa_backup_codes FOR UPDATE TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+REVOKE ALL ON TABLE public.user_mfa_backup_codes FROM ruya_readonly;
+GRANT SELECT ON TABLE public.user_mfa_backup_codes TO ruya_auth;
+GRANT UPDATE (used_at) ON TABLE public.user_mfa_backup_codes TO ruya_auth;
+
+-- Pending MFA tokens are opaque one-time credentials. ruya_app cannot
+-- read or consume the table directly; ruya_auth can insert only for the
+-- auth user context, then consume through the narrowly-scoped function.
+ALTER TABLE public.mfa_pending_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.mfa_pending_sessions FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_mfa_pending_auth_insert ON public.mfa_pending_sessions;
+DROP POLICY IF EXISTS ruya_mfa_pending_migration ON public.mfa_pending_sessions;
+CREATE POLICY ruya_mfa_pending_migration
+    ON public.mfa_pending_sessions FOR ALL TO ruya_migrate
+    USING (true) WITH CHECK (true);
+CREATE POLICY ruya_mfa_pending_auth_insert
+    ON public.mfa_pending_sessions FOR INSERT TO ruya_auth
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+REVOKE ALL ON TABLE public.mfa_pending_sessions FROM PUBLIC, ruya_app, ruya_readonly, ruya_auth;
+GRANT INSERT ON TABLE public.mfa_pending_sessions TO ruya_auth;
+
+-- Restrict ruya_auth password changes to the identity whose context
+-- was explicitly established by AuthDatabase::resetPassword().
+DROP POLICY IF EXISTS ruya_users_auth_update ON public.users;
+CREATE POLICY ruya_users_auth_update
+    ON public.users FOR UPDATE TO ruya_auth
+    USING (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    )
+    WITH CHECK (
+        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+    );
+
+CREATE OR REPLACE FUNCTION public.ruya_find_password_reset(p_token_hash TEXT)
+RETURNS TABLE (
+    id INTEGER,
+    user_id INTEGER,
+    token_hash CHAR(64),
+    expires_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ,
+    email VARCHAR(150),
+    username VARCHAR(100)
+)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+    SELECT pr.id, pr.user_id, pr.token_hash, pr.expires_at, pr.created_at,
+           u.email, u.username
+      FROM public.password_resets pr
+      JOIN public.users u ON u.user_id = pr.user_id
+     WHERE pr.token_hash = p_token_hash
+       AND pr.expires_at > NOW()
+       AND u.is_active = TRUE
+       AND u.deleted_at IS NULL
+$;
+
+CREATE OR REPLACE FUNCTION public.ruya_consume_mfa_pending_session(p_token TEXT)
+RETURNS INTEGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+    v_user_id INTEGER;
+BEGIN
+    DELETE FROM public.mfa_pending_sessions
+     WHERE expires_at <= NOW();
+
+    DELETE FROM public.mfa_pending_sessions
+     WHERE session_token = p_token
+       AND expires_at > NOW()
+    RETURNING user_id INTO v_user_id;
+
+    RETURN v_user_id;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.ruya_find_password_reset(TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ruya_consume_mfa_pending_session(TEXT) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_find_password_reset(TEXT) TO ruya_auth;
+GRANT EXECUTE ON FUNCTION public.ruya_consume_mfa_pending_session(TEXT) TO ruya_auth;
+
+-- AuthDatabase uses a transaction-local user ID before accessing identity
+-- rows. Context disappears automatically on commit/rollback.
+CREATE OR REPLACE FUNCTION public.ruya_auth_context_user_id()
+RETURNS INTEGER
+LANGUAGE SQL
+STABLE
+PARALLEL SAFE
+AS $
+    SELECT NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
+$;
+REVOKE ALL ON FUNCTION public.ruya_auth_context_user_id() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_auth_context_user_id() TO ruya_auth;
+
+-- Expired password-reset and pending MFA rows are cleaned by the
+-- maintenance entry point, never by the ordinary request role.
+CREATE OR REPLACE FUNCTION public.cleanup_password_resets()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+BEGIN
+    DELETE FROM public.password_resets
+     WHERE expires_at < NOW() - INTERVAL '1 hour';
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.cleanup_mfa_pending_sessions()
+RETURNS BIGINT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+    v_deleted BIGINT;
+BEGIN
+    DELETE FROM public.mfa_pending_sessions
+     WHERE expires_at <= NOW();
+    GET DIAGNOSTICS v_deleted = ROW_COUNT;
+    RETURN v_deleted;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.run_all_cleanups()
+RETURNS TABLE(task TEXT, rows_deleted BIGINT)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public, pg_temp
+AS $
+BEGIN
+    PERFORM public.cleanup_activity_logs();
+    task := 'activity_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_health_logs();
+    task := 'health_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_job_queue();
+    task := 'job_queue'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_old_notifications();
+    task := 'notifications'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_error_log();
+    task := 'error_log'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_metrics();
+    task := 'system_metrics'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_api_logs();
+    task := 'api_logs'; rows_deleted := 0; RETURN NEXT;
+    PERFORM public.cleanup_password_resets();
+    task := 'password_resets'; rows_deleted := 0; RETURN NEXT;
+    rows_deleted := public.cleanup_mfa_pending_sessions();
+    task := 'mfa_pending_sessions'; RETURN NEXT;
+END;
+$;
+
+REVOKE ALL ON FUNCTION public.cleanup_password_resets() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.cleanup_mfa_pending_sessions() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.run_all_cleanups() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.run_all_cleanups() TO ruya_app;
+
+COMMENT ON TABLE public.user_mfa_secrets IS
+    'MFA secrets are user-scoped with forced RLS; pre-login verification must use the ruya_auth connection.';
+COMMENT ON TABLE public.mfa_pending_sessions IS
+    'One-time MFA login credentials; no direct SELECT/DELETE privileges for ruya_app or ruya_auth.';
+
 SELECT 'Migration 039 complete: relational integrity and tenant-safe reporting hardened' AS status;
