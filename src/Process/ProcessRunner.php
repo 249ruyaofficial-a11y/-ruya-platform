@@ -338,8 +338,9 @@ final class ProcessRunner
             $db = \Ruya\Core\Database::getInstance();
             return $db->insert(
                 "INSERT INTO process_audit_log (command, context, user_id, started_at)
-                 VALUES (?, ?, ?, NOW()) RETURNING log_id",
-                'ssi', $command, $context, $_SESSION['user_id'] ?? null
+                 VALUES (?, ?, NULLIF(current_setting('ruya.user_id', true), '0')::integer, NOW())
+                 RETURNING log_id",
+                'ss', $command, $context
             ) ?: null;
         } catch (\Throwable) {
             return null; // audit failure لا يوقف التنفيذ
