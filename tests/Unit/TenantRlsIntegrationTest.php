@@ -294,6 +294,70 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertFalse($result, 'Enrollment institution must match an existing student membership');
     }
 
+    public function test_course_instructor_must_belong_to_the_course_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                "INSERT INTO courses (institution_id, instructor_id, title, access_type)
+                 VALUES (?, ?, ?, 'institution')",
+                'iis', 910001, 910004, 'cross-tenant instructor'
+            )
+        );
+
+        $this->assertFalse($result, 'Course instructors must be members of the owning institution');
+    }
+
+    public function test_institution_staff_must_be_a_member_of_the_same_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO institution_staff (institution_id, user_id, position) VALUES (?, ?, ?)',
+                'iis', 910001, 910004, 'cross-tenant staff'
+            )
+        );
+
+        $this->assertFalse($result, 'Institution staff cannot reference a user from another institution');
+    }
+
+    public function test_assignment_teacher_must_belong_to_the_course_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO assignments (course_id, teacher_id, title) VALUES (?, ?, ?)',
+                'iis', 920001, 910004, 'cross-tenant assignment teacher'
+            )
+        );
+
+        $this->assertFalse($result, 'Assignment teacher must share the course institution');
+    }
+
+    public function test_attendance_teacher_must_belong_to_the_course_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO attendance (student_id, course_id, teacher_id, date, status)
+                 VALUES (?, ?, ?, CURRENT_DATE + 2, ?)',
+                'iiis', 910003, 920001, 910004, 'present'
+            )
+        );
+
+        $this->assertFalse($result, 'Attendance teacher must share the course institution');
+    }
+
+    public function test_quiz_attempt_student_must_belong_to_the_quiz_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                "INSERT INTO quiz_attempts
+                    (student_id, quiz_id, answers_json, score, max_score, percentage, passed)
+                 VALUES (?, ?, '{}'::jsonb, 0, 10, 0, FALSE)",
+                'ii', 910004, 950001
+            )
+        );
+
+        $this->assertFalse($result, 'Quiz attempts cannot be attributed to a student from another institution');
+    }
+
     public function test_institution_delete_cannot_turn_its_courses_into_global_courses(): void
     {
         $result = TenantContext::as(910001, fn() =>
