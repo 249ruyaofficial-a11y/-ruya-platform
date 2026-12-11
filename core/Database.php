@@ -242,7 +242,7 @@ class Database {
         $tenantId = '';
         $bypass = 'off';
         try {
-            $resolvedTenant = \Ruya\\Tenant\\TenantContext::id();
+            $resolvedTenant = \Ruya\Tenant\TenantContext::id();
             if ($resolvedTenant === null) {
                 $bypass = 'on';
             } else {
