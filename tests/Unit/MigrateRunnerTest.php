@@ -91,13 +91,16 @@ class MigrateRunnerTest extends TestCase
 
     public function test_unapproved_security_logging_migration_is_marked_manual_review(): void
     {
-        $file = $this->migrationsDir . '/007b_security_logging.sql';
-        $this->assertFileExists($file);
-        $header = file_get_contents($file, false, null, 0, 2048);
-        $this->assertMatchesRegularExpression(
-            '/^\s*--\s*RUYA-MIGRATION:\s*MANUAL-REVIEW\s*$/mi',
-            $header
-        );
+        foreach (['007b_security_logging.sql', '008_db_integrity.sql'] as $name) {
+            $file = $this->migrationsDir . '/' . $name;
+            $this->assertFileExists($file);
+            $header = file_get_contents($file, false, null, 0, 2048);
+            $this->assertMatchesRegularExpression(
+                '/^\s*--\s*RUYA-MIGRATION:\s*MANUAL-REVIEW\s*$/mi',
+                $header,
+                $name . ' must remain excluded until approved'
+            );
+        }
 
         $runner = file_get_contents(RUYA_ROOT . '/cli/migrate.php');
         $this->assertStringContainsString('isManualReviewMigration', $runner);
