@@ -42,11 +42,6 @@ ALTER TABLE quiz_reports
     ALTER COLUMN report_json TYPE JSONB
     USING report_json::JSONB;
 
--- security_events.details (migration 007)
-ALTER TABLE security_events
-    ALTER COLUMN details TYPE JSONB
-    USING details::JSONB;
-
 -- ══════════════════════════════════════════════════
 -- 2. GIN Indexes on JSONB columns
 -- يتيح البحث السريع داخل JSON بدون sequential scan
