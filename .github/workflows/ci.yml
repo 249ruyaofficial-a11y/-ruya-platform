@@ -157,6 +157,16 @@ jobs:
             (920002, 910002, 1, 'Tenant B course', 'institution')
           ON CONFLICT (course_id) DO NOTHING;
 
+          INSERT INTO users (user_id, username, email, password, role_id, is_active)
+          VALUES
+            (910003, 'rls-tenant-a', 'rls-tenant-a@example.test', 'test-hash-a', 6, TRUE),
+            (910004, 'rls-tenant-b', 'rls-tenant-b@example.test', 'test-hash-b', 6, TRUE)
+          ON CONFLICT (user_id) DO NOTHING;
+
+          INSERT INTO institution_users (institution_id, user_id, role_in_inst)
+          VALUES (910001, 910003, 'student'), (910002, 910004, 'student')
+          ON CONFLICT (institution_id, user_id) DO NOTHING;
+
           INSERT INTO course_sections (section_id, course_id, title)
           VALUES
             (930001, 920001, 'Tenant A section'),
@@ -165,6 +175,8 @@ jobs:
 
           SELECT setval(pg_get_serial_sequence('institutions', 'institution_id'),
                         GREATEST((SELECT MAX(institution_id) FROM institutions), 1));
+          SELECT setval(pg_get_serial_sequence('users', 'user_id'),
+                        GREATEST((SELECT MAX(user_id) FROM users), 1));
           SELECT setval(pg_get_serial_sequence('courses', 'course_id'),
                         GREATEST((SELECT MAX(course_id) FROM courses), 1));
           SELECT setval(pg_get_serial_sequence('course_sections', 'section_id'),
