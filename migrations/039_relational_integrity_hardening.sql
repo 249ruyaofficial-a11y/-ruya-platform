@@ -635,6 +635,7 @@ COMMENT ON VIEW public.mv_quiz_performance IS
 ALTER VIEW public.v_students SET (security_invoker = true);
 ALTER VIEW public.v_teachers SET (security_invoker = true);
 ALTER VIEW public.v_grades_with_letter SET (security_invoker = true);
+ALTER VIEW public.v_queue_stats SET (security_invoker = true);
 
 -- -----------------------------------------------------
 -- 9. Audit helpers for legacy rows before constraints can
