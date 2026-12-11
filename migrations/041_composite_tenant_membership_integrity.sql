@@ -297,4 +297,235 @@ CREATE TRIGGER trg_ruya_quiz_attempt_tenant_id
 REVOKE ALL ON FUNCTION public.ruya_set_course_child_tenant_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ruya_set_quiz_attempt_tenant_id() FROM PUBLIC;
 
+-- Public catalogue courses remain usable by institution members.
+-- Their learning activity is still attributed to the member's institution
+-- through membership checks, rather than being treated as global user data.
+ALTER TABLE public.quizzes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quizzes FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS ruya_tenant_isolation ON public.quizzes;
+DROP POLICY IF EXISTS ruya_quizzes_select ON public.quizzes;
+DROP POLICY IF EXISTS ruya_quizzes_insert ON public.quizzes;
+DROP POLICY IF EXISTS ruya_quizzes_update ON public.quizzes;
+DROP POLICY IF EXISTS ruya_quizzes_delete ON public.quizzes;
+
+CREATE POLICY ruya_quizzes_select ON public.quizzes
+    FOR SELECT TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR institution_id = public.ruya_rls_tenant_id()
+        OR (
+            institution_id IS NULL
+            AND EXISTS (
+                SELECT 1 FROM public.courses c
+                WHERE c.course_id = quizzes.course_id
+                  AND c.institution_id IS NULL
+                  AND c.access_type = 'public'
+            )
+        )
+    );
+CREATE POLICY ruya_quizzes_insert ON public.quizzes
+    FOR INSERT TO ruya_app
+    WITH CHECK (public.ruya_rls_bypass() OR institution_id = public.ruya_rls_tenant_id());
+CREATE POLICY ruya_quizzes_update ON public.quizzes
+    FOR UPDATE TO ruya_app
+    USING (public.ruya_rls_bypass() OR institution_id = public.ruya_rls_tenant_id())
+    WITH CHECK (public.ruya_rls_bypass() OR institution_id = public.ruya_rls_tenant_id());
+CREATE POLICY ruya_quizzes_delete ON public.quizzes
+    FOR DELETE TO ruya_app
+    USING (public.ruya_rls_bypass() OR institution_id = public.ruya_rls_tenant_id());
+
+-- A member can complete learning activity for a public course, but only
+-- under a real student membership in the currently selected institution.
+DROP POLICY IF EXISTS ruya_quiz_child_tenant ON public.quiz_attempts;
+CREATE POLICY ruya_quiz_attempts_tenant ON public.quiz_attempts
+    FOR ALL TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.quizzes q
+              JOIN public.courses c ON c.course_id = q.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = quiz_attempts.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE q.quiz_id = quiz_attempts.quiz_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    )
+    WITH CHECK (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.quizzes q
+              JOIN public.courses c ON c.course_id = q.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = quiz_attempts.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE q.quiz_id = quiz_attempts.quiz_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    );
+
+DROP POLICY IF EXISTS ruya_course_child_tenant ON public.lesson_progress;
+CREATE POLICY ruya_lesson_progress_tenant ON public.lesson_progress
+    FOR ALL TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.lessons l
+              JOIN public.courses c ON c.course_id = l.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = lesson_progress.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE l.lesson_id = lesson_progress.lesson_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    )
+    WITH CHECK (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.lessons l
+              JOIN public.courses c ON c.course_id = l.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = lesson_progress.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE l.lesson_id = lesson_progress.lesson_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    );
+
+DROP POLICY IF EXISTS ruya_course_child_tenant ON public.assignment_submissions;
+CREATE POLICY ruya_assignment_submissions_tenant ON public.assignment_submissions
+    FOR ALL TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.assignments a
+              JOIN public.courses c ON c.course_id = a.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = assignment_submissions.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE a.assignment_id = assignment_submissions.assignment_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    )
+    WITH CHECK (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.assignments a
+              JOIN public.courses c ON c.course_id = a.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = assignment_submissions.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE a.assignment_id = assignment_submissions.assignment_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    );
+
+DROP POLICY IF EXISTS ruya_course_child_tenant ON public.certificates;
+CREATE POLICY ruya_certificates_tenant ON public.certificates
+    FOR ALL TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.courses c
+              JOIN public.institution_users iu
+                ON iu.user_id = certificates.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE c.course_id = certificates.course_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    )
+    WITH CHECK (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.courses c
+              JOIN public.institution_users iu
+                ON iu.user_id = certificates.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE c.course_id = certificates.course_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    );
+
+DROP POLICY IF EXISTS ruya_quiz_answer_detail_tenant ON public.quiz_answer_details;
+CREATE POLICY ruya_quiz_answer_detail_tenant ON public.quiz_answer_details
+    FOR ALL TO ruya_app
+    USING (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.quiz_attempts qa
+              JOIN public.quizzes q ON q.quiz_id = qa.quiz_id
+              JOIN public.courses c ON c.course_id = q.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = qa.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE qa.attempt_id = quiz_answer_details.attempt_id
+               AND qa.quiz_id = quiz_answer_details.quiz_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    )
+    WITH CHECK (
+        public.ruya_rls_bypass()
+        OR EXISTS (
+            SELECT 1
+              FROM public.quiz_attempts qa
+              JOIN public.quizzes q ON q.quiz_id = qa.quiz_id
+              JOIN public.courses c ON c.course_id = q.course_id
+              JOIN public.institution_users iu
+                ON iu.user_id = qa.student_id
+               AND iu.institution_id = public.ruya_rls_tenant_id()
+               AND iu.role_in_inst = 'student'
+             WHERE qa.attempt_id = quiz_answer_details.attempt_id
+               AND qa.quiz_id = quiz_answer_details.quiz_id
+               AND (
+                   c.institution_id = public.ruya_rls_tenant_id()
+                   OR (c.institution_id IS NULL AND c.access_type = 'public')
+               )
+        )
+    );
+
 SELECT 'Migration 041 complete: tenant membership foreign keys extended to staff and actors' AS status;
