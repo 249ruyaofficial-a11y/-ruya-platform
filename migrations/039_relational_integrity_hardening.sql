@@ -885,7 +885,7 @@ LANGUAGE SQL
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $ruya$
     SELECT pr.id, pr.user_id, pr.token_hash, pr.expires_at, pr.created_at,
            u.email, u.username
       FROM public.password_resets pr
@@ -894,14 +894,14 @@ AS $
        AND pr.expires_at > NOW()
        AND u.is_active = TRUE
        AND u.deleted_at IS NULL
-$;
+$ruya$;
 
 CREATE OR REPLACE FUNCTION public.ruya_consume_mfa_pending_session(p_token TEXT)
 RETURNS INTEGER
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $ruya$
 DECLARE
     v_user_id INTEGER;
 BEGIN
@@ -915,7 +915,7 @@ BEGIN
 
     RETURN v_user_id;
 END;
-$;
+$ruya$;
 
 REVOKE ALL ON FUNCTION public.ruya_find_password_reset(TEXT) FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.ruya_consume_mfa_pending_session(TEXT) FROM PUBLIC;
@@ -929,9 +929,9 @@ RETURNS INTEGER
 LANGUAGE SQL
 STABLE
 PARALLEL SAFE
-AS $
+AS $ruya$
     SELECT NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
-$;
+$ruya$;
 REVOKE ALL ON FUNCTION public.ruya_auth_context_user_id() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ruya_auth_context_user_id() TO ruya_auth;
 
@@ -942,19 +942,19 @@ RETURNS VOID
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $ruya$
 BEGIN
     DELETE FROM public.password_resets
      WHERE expires_at < NOW() - INTERVAL '1 hour';
 END;
-$;
+$ruya$;
 
 CREATE OR REPLACE FUNCTION public.cleanup_mfa_pending_sessions()
 RETURNS BIGINT
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $ruya$
 DECLARE
     v_deleted BIGINT;
 BEGIN
@@ -963,14 +963,14 @@ BEGIN
     GET DIAGNOSTICS v_deleted = ROW_COUNT;
     RETURN v_deleted;
 END;
-$;
+$ruya$;
 
 CREATE OR REPLACE FUNCTION public.run_all_cleanups()
 RETURNS TABLE(task TEXT, rows_deleted BIGINT)
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
-AS $
+AS $ruya$
 BEGIN
     PERFORM public.cleanup_activity_logs();
     task := 'activity_logs'; rows_deleted := 0; RETURN NEXT;
@@ -991,7 +991,7 @@ BEGIN
     rows_deleted := public.cleanup_mfa_pending_sessions();
     task := 'mfa_pending_sessions'; RETURN NEXT;
 END;
-$;
+$ruya$;
 
 REVOKE ALL ON FUNCTION public.cleanup_password_resets() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.cleanup_mfa_pending_sessions() FROM PUBLIC;
