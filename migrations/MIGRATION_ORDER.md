@@ -43,6 +43,7 @@ Current sequence:
 - `033_activity_log_partitioning.sql`
 - `034_teacher_notes_tenant_scope.sql`
 - `035_runtime_role_separation.sql`
+- `036_job_queue_tenant_ownership.sql`
 
 ## Rules
 
