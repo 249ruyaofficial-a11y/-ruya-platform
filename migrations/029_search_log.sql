@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS search_log (
     created_at    TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
 
+-- The table may pre-exist in installations with an older/incomplete schema.
+-- CREATE TABLE IF NOT EXISTS does not add columns to an existing table.
+ALTER TABLE search_log
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- فهارس للتحليل والـ analytics
 CREATE INDEX IF NOT EXISTS idx_search_log_created  ON search_log (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_search_log_user     ON search_log (user_id)

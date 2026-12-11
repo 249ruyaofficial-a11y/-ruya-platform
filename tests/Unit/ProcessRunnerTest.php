@@ -51,19 +51,13 @@ class ProcessRunnerTest extends TestCase
 
     public function testRunTimesOut(): void
     {
+        // /dev/zero is an endless zero-byte stream. gzip compresses it with
+        // bounded output, giving a deterministic real process that must be
+        // stopped by ProcessRunner's timeout without adding a shell command
+        // or a new executable to the production whitelist.
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/انتهت مهلة/');
-
-        // tar على directory كبير جداً مع timeout صغير جداً
-        // نستخدم pgrep مع sleep سيتجاوز timeout=1
-        ProcessRunner::run('pgrep', ['-x', 'nonexistentprocessname12345'],
-            [], 1 /* ثانية واحدة — سريع */, 'test_timeout');
-        // لن يصل هنا — هذا المثال لن يستغرق وقتاً طويلاً
-        // نُصحح الاختبار: نصنع timeout مصطنع بـ mock
-
-        // ملاحظة: اختبار timeout حقيقي يحتاج mock لـ proc_open
-        // في البيئة الحقيقية استخدم: PHPUnit MockBuilder
-        $this->markTestIncomplete('Timeout test requires mock for proc_open');
+        ProcessRunner::run('gzip', ['-c', '/dev/zero'], [], 1, 'test_timeout');
     }
 
     // ── Invalid Command ──────────────────────────────

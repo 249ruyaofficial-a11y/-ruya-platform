@@ -21,15 +21,14 @@ END$$;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ruya_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ruya_app;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ruya_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO ruya_readonly;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ruya_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO ruya_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
-    GRANT EXECUTE ON FUNCTIONS TO ruya_app;
+-- Do not default-grant EXECUTE on every future function. Add narrow grants
+-- only for specific application entry points after reviewing their bodies.
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT SELECT ON TABLES TO ruya_readonly;
 
@@ -43,6 +42,8 @@ ALTER MATERIALIZED VIEW mv_quiz_performance OWNER TO ruya_app;
 REVOKE CREATE ON SCHEMA public FROM ruya_app;
 
 REVOKE DELETE, UPDATE ON activity_log FROM ruya_app;
-REVOKE DELETE, UPDATE ON security_events FROM ruya_app;
+REVOKE DELETE, UPDATE ON audit_logs FROM ruya_app;
+-- activity_log_legacy is the preserved pre-partitioning archive: app may read it, never mutate it.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON activity_log_legacy FROM ruya_app;
 
 SELECT 'Migration 035 complete: runtime DML separated from DDL' AS status;

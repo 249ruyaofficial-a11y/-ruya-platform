@@ -39,12 +39,16 @@ CREATE INDEX IF NOT EXISTS idx_job_pending
 ALTER TABLE courses    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE users      ENABLE ROW LEVEL SECURITY;
 
--- Default permissive policy (app-level enforced via institution_id)
--- Fine-grained policies applied per deployment
-CREATE POLICY IF NOT EXISTS courses_app_access ON courses
-    USING (true); -- app enforces institution isolation
+-- Compatibility policy only: this preserves the existing application-level
+-- authorization behavior. It is NOT a tenant isolation boundary. Replace with
+-- restrictive institution-aware policies only after the app DB role sets a
+-- trusted transaction-local tenant context and cross-tenant tests pass.
+DROP POLICY IF EXISTS courses_app_access ON courses;
+CREATE POLICY courses_app_access ON courses
+    USING (true);
 
-CREATE POLICY IF NOT EXISTS users_app_access ON users
+DROP POLICY IF EXISTS users_app_access ON users;
+CREATE POLICY users_app_access ON users
     USING (true);
 
 COMMENT ON FUNCTION cleanup_expired_sessions IS 'Call periodically to clean rate limit records';

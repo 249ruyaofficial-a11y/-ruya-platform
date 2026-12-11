@@ -18,7 +18,7 @@ UPDATE courses
 SET search_vector = to_tsvector('arabic',
     coalesce(title, '') || ' ' ||
     coalesce(description, '') || ' ' ||
-    coalesce(subject, '')
+    coalesce(category, '')
 )
 WHERE search_vector IS NULL;
 
@@ -37,7 +37,7 @@ BEGIN
     NEW.search_vector := to_tsvector('arabic',
         coalesce(NEW.title, '') || ' ' ||
         coalesce(NEW.description, '') || ' ' ||
-        coalesce(NEW.subject, '')
+        coalesce(NEW.category, '')
     );
     RETURN NEW;
 END;
@@ -45,7 +45,7 @@ $$ LANGUAGE plpgsql;
 
 DROP TRIGGER IF EXISTS trg_courses_search_vector ON courses;
 CREATE TRIGGER trg_courses_search_vector
-    BEFORE INSERT OR UPDATE OF title, description, subject
+    BEFORE INSERT OR UPDATE OF title, description, category
     ON courses
     FOR EACH ROW EXECUTE FUNCTION courses_search_vector_update();
 

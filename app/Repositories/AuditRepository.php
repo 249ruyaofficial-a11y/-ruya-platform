@@ -22,7 +22,7 @@ class AuditRepository implements AuditRepositoryInterface
                  old_data, new_data, ip_address, user_agent,
                  institution_id, severity)
              VALUES (?,?,?,?,?::jsonb,?::jsonb,?::inet,?,?,?)",
-            'ississssi',
+            'ississssis',
             $data['user_id'],
             $data['action'],
             $data['entity_type']    ?? null,
@@ -49,38 +49,38 @@ class AuditRepository implements AuditRepositoryInterface
         $types      = '';
         $params     = [];
 
-        $scoped = TenantContext::addScope($conditions, $params, $types, 'institution_id');
+        $scoped = TenantContext::addScope($conditions, $params, $types, 'a.institution_id');
         if (!$scoped && !empty($filters['institution_id'])) {
-            $conditions[] = 'institution_id = ?';
+            $conditions[] = 'a.institution_id = ?';
             $types .= 'i'; $params[] = (int)$filters['institution_id'];
         }
 
         if (!empty($filters['user_id'])) {
-            $conditions[] = 'user_id = ?';
+            $conditions[] = 'a.user_id = ?';
             $types .= 'i'; $params[] = $filters['user_id'];
         }
         if (!empty($filters['action'])) {
-            $conditions[] = 'action = ?';
+            $conditions[] = 'a.action = ?';
             $types .= 's'; $params[] = $filters['action'];
         }
         if (!empty($filters['entity_type'])) {
-            $conditions[] = 'entity_type = ?';
+            $conditions[] = 'a.entity_type = ?';
             $types .= 's'; $params[] = $filters['entity_type'];
         }
         if (!empty($filters['entity_id'])) {
-            $conditions[] = 'entity_id = ?';
+            $conditions[] = 'a.entity_id = ?';
             $types .= 'i'; $params[] = $filters['entity_id'];
         }
         if (!empty($filters['severity'])) {
-            $conditions[] = 'severity = ?';
+            $conditions[] = 'a.severity = ?';
             $types .= 's'; $params[] = $filters['severity'];
         }
         if (!empty($filters['from'])) {
-            $conditions[] = 'created_at >= ?';
+            $conditions[] = 'a.created_at >= ?';
             $types .= 's'; $params[] = $filters['from'];
         }
         if (!empty($filters['to'])) {
-            $conditions[] = 'created_at <= ?';
+            $conditions[] = 'a.created_at <= ?';
             $types .= 's'; $params[] = $filters['to'];
         }
 
@@ -109,7 +109,7 @@ class AuditRepository implements AuditRepositoryInterface
         $f = $this->buildFilterConditions($filters);
 
         return $this->db->count(
-            "SELECT COUNT(*) FROM audit_logs WHERE {$f['where']}",
+            "SELECT COUNT(*) FROM audit_logs a WHERE {$f['where']}",
             $f['types'], ...$f['params']
         );
     }

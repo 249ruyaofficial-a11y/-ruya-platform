@@ -30,15 +30,18 @@ if (in_array($type, ['all', 'courses'], true)) {
 
     // PHASE 8 FIX: استخدام TenantContext بدلاً من يدوي
     $tenantWhere  = '';
-    $tenantTypes  = 'ssssssi';
-    $tenantParams = [$q, $q, $q, $q, $q, $q, $limit];
+    // SQL placeholder order: SELECT terms, tenant predicate, WHERE/ORDER terms, LIMIT.
+    $tenantParams = [$q, $q];
+    $tenantTypes  = 'ss';
 
     $tenantClause = TenantContext::sqlClause('c.institution_id', 'AND');
     if ($tenantClause['sql']) {
         $tenantWhere  = $tenantClause['sql'];
-        array_splice($tenantParams, -1, 0, $tenantClause['params']);
-        $tenantTypes  = str_replace('i', 'ii', $tenantTypes, $replaceCount = 1);
+        array_push($tenantParams, ...$tenantClause['params']);
+        $tenantTypes .= $tenantClause['types'];
     }
+    array_push($tenantParams, $q, $q, $q, $q, $limit);
+    $tenantTypes .= 'ssssi';
 
     // استراتيجية مزدوجة:
     // 1. Full-text search (tsvector) للتطابق الدلالي
@@ -48,7 +51,7 @@ if (in_array($type, ['all', 'courses'], true)) {
             c.course_id,
             c.title,
             c.description,
-            c.subject,
+            c.category AS subject,
             u.username  AS instructor,
             c.thumbnail_url,
             ts_rank(c.search_vector, plainto_tsquery('arabic', ?)) AS rank_fts,
@@ -91,16 +94,19 @@ if (in_array($type, ['all', 'users'], true)
     // Tenant: Institution يرى مستخدمي مؤسسته فقط
     $userTenantJoin  = '';
     $userTenantWhere = '';
-    $userTenantTypes = 'ssssssi';
-    $userTenantParams = [$q, $q, $q, $q, $q, $q, min($limit, 20)];
+    // SQL placeholder order: SELECT terms, tenant predicate (if any), WHERE/ORDER terms, LIMIT.
+    $userTenantParams = [$q, $q];
+    $userTenantTypes  = 'ss';
 
     if (!in_array($roleId, [ROLE_OWNER, ROLE_ADMIN], true)) {
         $sessionInstId = TenantContext::require();
         $userTenantJoin  = 'INNER JOIN institution_users iu ON iu.user_id = u.user_id';
         $userTenantWhere = 'AND iu.institution_id = ?';
-        array_splice($userTenantParams, -1, 0, [$sessionInstId]);
-        $userTenantTypes = 'ssssssii';
+        $userTenantParams[] = $sessionInstId;
+        $userTenantTypes .= 'i';
     }
+    array_push($userTenantParams, $q, $q, $q, $q, min($limit, 20));
+    $userTenantTypes .= 'ssssi';
 
     $users = $db->fetchAll(
         "SELECT

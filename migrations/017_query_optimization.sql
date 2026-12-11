@@ -20,7 +20,7 @@ CREATE INDEX IF NOT EXISTS idx_lp_student_completed
 
 -- ParentController::getChildAttendance() — last 30 days filter
 CREATE INDEX IF NOT EXISTS idx_att_student_date_range
-    ON attendance (student_id, attendance_date DESC)
+    ON attendance (student_id, date DESC)
     INCLUDE (status);
 
 -- InstitutionController::getTeachers() — correlated subquery
@@ -175,13 +175,25 @@ BEGIN
             'user'::TEXT,
             u2.user_id,
             u2.username,
-            u2.email,
+            CASE WHEN p_inst_id IS NULL THEN u2.email ELSE ''::TEXT END,
             ('#')::TEXT,
             ts_rank_cd(u2.fts_vector, v_tsq)::FLOAT4
         FROM users u2
         WHERE u2.fts_vector @@ v_tsq
           AND u2.is_active = TRUE
           AND u2.deleted_at IS NULL
+          -- Institution-scoped searches must not return users who are
+          -- not members of the requested institution. EXISTS avoids
+          -- duplicate user rows when membership data is inconsistent.
+          AND (
+              p_inst_id IS NULL
+              OR EXISTS (
+                  SELECT 1
+                  FROM institution_users iu
+                  WHERE iu.user_id = u2.user_id
+                    AND iu.institution_id = p_inst_id
+              )
+          )
         ORDER BY ts_rank_cd(u2.fts_vector, v_tsq) DESC
         LIMIT p_limit;
     END IF;
@@ -237,9 +249,12 @@ COMMENT ON TABLE courses IS
 -- ═══════════════════════════════════════════════════
 -- 6. Slow query logging threshold
 -- ═══════════════════════════════════════════════════
-ALTER SYSTEM SET log_min_duration_statement = '100ms';  -- log queries > 100ms
-ALTER SYSTEM SET log_statement = 'none';  -- don't log all statements in prod
-SELECT pg_reload_conf();
+-- Server-wide settings do not belong in an application migration:
+-- ALTER SYSTEM requires elevated privileges and writes postgresql.auto.conf.
+-- Configure these in the DBA-managed postgresql.conf instead; see
+-- docs/ops/postgresql.conf.example.
+-- log_min_duration_statement = '100ms'
+-- log_statement = 'none'
 
 -- ═══════════════════════════════════════════════════
 -- 7. Parallel query hints (PostgreSQL 14+)

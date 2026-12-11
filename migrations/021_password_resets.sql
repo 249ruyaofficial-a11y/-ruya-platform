@@ -12,9 +12,10 @@ CREATE TABLE IF NOT EXISTS password_resets (
     UNIQUE (user_id)  -- one active reset per user
 );
 
+-- Expiry is time-dependent; NOW() is not immutable and cannot be
+-- used in a PostgreSQL index predicate. Check expires_at in the query.
 CREATE INDEX IF NOT EXISTS idx_pr_token
-    ON password_resets (token_hash)
-    WHERE expires_at > NOW();
+    ON password_resets (token_hash);
 
 -- Auto-cleanup expired tokens
 CREATE OR REPLACE FUNCTION cleanup_password_resets()

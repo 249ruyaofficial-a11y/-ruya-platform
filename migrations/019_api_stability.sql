@@ -9,9 +9,12 @@ ALTER TABLE api_tokens
     ADD COLUMN IF NOT EXISTS last_used_ip INET;
 
 -- Index on token hash for fast lookup
+-- The baseline schema uses is_revoked (not revoked_at). Keep the
+-- partial predicate immutable: NOW() is not allowed in an index predicate
+-- and token expiry is checked dynamically by the authentication query.
 CREATE INDEX IF NOT EXISTS idx_api_tokens_lookup
     ON api_tokens (token_hash)
-    WHERE revoked_at IS NULL AND expires_at > NOW();
+    WHERE is_revoked = FALSE;
 
 -- 2. API request log (optional — disable in high traffic)
 CREATE TABLE IF NOT EXISTS api_request_log (

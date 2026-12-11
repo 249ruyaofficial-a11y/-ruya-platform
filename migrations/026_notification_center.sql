@@ -27,9 +27,12 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
     ON notifications (user_id, is_read, created_at DESC)
     WHERE is_read = FALSE;
 
+-- Expiration is time-dependent, so NOW() cannot appear in an index predicate.
+-- Keep this index limited to the immutable archive state; filter expires_at
+-- in notification queries at read time.
 CREATE INDEX IF NOT EXISTS idx_notifications_user_active
     ON notifications (user_id, created_at DESC)
-    WHERE archived_at IS NULL AND (expires_at IS NULL OR expires_at > NOW());
+    WHERE archived_at IS NULL;
 
 -- تنظيف الإشعارات المنتهية تلقائياً (cron يشغّل هذا)
 CREATE OR REPLACE FUNCTION cleanup_expired_notifications()

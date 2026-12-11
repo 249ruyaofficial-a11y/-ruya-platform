@@ -11,9 +11,10 @@ class CacheManagerTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Force file driver in tests (no Redis needed)
+        // Use the CI Redis service when available; CacheManager falls back
+        // to APCu, file, or memory automatically in local environments.
         $_ENV['REDIS_HOST'] = '127.0.0.1';
-        $_ENV['REDIS_PORT'] = '0'; // invalid port → forces file/memory driver
+        $_ENV['REDIS_PORT'] = '6379';
         $this->cache = CacheManager::getInstance();
     }
 
@@ -71,9 +72,12 @@ class CacheManagerTest extends TestCase
         $key = 'counter_' . uniqid();
         $this->cache->set($key, 0, 60);
         $v1 = $this->cache->increment($key, 1, 60);
-        $v2 = $this->cache->increment($key, 1, 60);
         $this->assertSame(1, $v1);
+        $this->assertSame(1, $this->cache->get($key), 'get() must observe the first increment');
+
+        $v2 = $this->cache->increment($key, 1, 60);
         $this->assertSame(2, $v2);
+        $this->assertSame(2, $this->cache->get($key), 'the local memory layer must not return a stale counter');
     }
 
     public function test_flush_clears_all(): void
@@ -89,14 +93,26 @@ class CacheManagerTest extends TestCase
     {
         $driver = $this->cache->getDriver();
         $this->assertContains($driver, ['redis', 'apcu', 'file', 'memory']);
+        if (getenv('GITHUB_ACTIONS') === 'true') {
+            $this->assertSame('redis', $driver, 'CI must exercise the configured Redis service');
+        }
     }
 
-    public function test_set_with_zero_ttl(): void
+    public function test_set_with_zero_ttl_keeps_value_available(): void
     {
-        // TTL 0 = no expiry (implementation may vary)
-        $this->cache->set('no_expire', 'persistent', 0);
-        $result = $this->cache->get('no_expire');
-        // Should not throw — value may or may not persist depending on driver
-        $this->assertTrue(true);
+        // TTL 0 has one consistent meaning across drivers: no expiration.
+        $key = 'no_expire_' . uniqid();
+        $this->assertTrue($this->cache->set($key, 'persistent', 0));
+        $this->assertSame('persistent', $this->cache->get($key));
+    }
+
+    public function test_flush_never_uses_global_cache_clear_commands(): void
+    {
+        $source = file_get_contents(RUYA_ROOT . '/src/Cache/CacheManager.php');
+        $this->assertIsString($source);
+        $this->assertStringNotContainsString('flushDB(', $source);
+        $this->assertStringNotContainsString('apcu_clear_cache(', $source);
+        $this->assertStringContainsString("MATCH', self::KEY_PREFIX . '*'", $source);
+        $this->assertStringContainsString('apcuFlushNamespace', $source);
     }
 }

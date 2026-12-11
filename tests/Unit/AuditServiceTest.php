@@ -101,7 +101,6 @@ class AuditServiceTest extends TestCase
     {
         $ref = new \ReflectionClass(AuditService::class);
         $m   = $ref->getMethod('resolveSeverity');
-        $m->setAccessible(true);
         return $m->invoke(null, $action);
     }
 
@@ -109,7 +108,6 @@ class AuditServiceTest extends TestCase
     {
         $ref = new \ReflectionClass(AuditService::class);
         $m   = $ref->getMethod('sanitize');
-        $m->setAccessible(true);
         return $m->invoke(null, $data);
     }
 }
