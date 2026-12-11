@@ -54,7 +54,7 @@ if (in_array($type, ['all', 'courses'], true)) {
             c.subject,
             u.username  AS instructor,
             c.thumbnail_url,
-            ts_rank(c.search_vector, plainto_tsquery('arabic', ?)) AS rank_fts,
+            ts_rank(c.fts_vector, plainto_tsquery('arabic_simple', ?)) AS rank_fts,
             similarity(c.title, ?)                                  AS rank_trgm
          FROM courses c
          INNER JOIN users u ON u.user_id = c.instructor_id
@@ -63,12 +63,12 @@ if (in_array($type, ['all', 'courses'], true)) {
             AND c.deleted_at IS NULL
             {$tenantWhere}
             AND (
-                c.search_vector @@ plainto_tsquery('arabic', ?)
+                c.fts_vector @@ plainto_tsquery('arabic_simple', ?)
                 OR
                 similarity(c.title, ?) > 0.2
             )
          ORDER BY (
-             ts_rank(c.search_vector, plainto_tsquery('arabic', ?)) * 2
+             ts_rank(c.fts_vector, plainto_tsquery('arabic_simple', ?)) * 2
              + similarity(c.title, ?)
          ) DESC
          LIMIT ?",
