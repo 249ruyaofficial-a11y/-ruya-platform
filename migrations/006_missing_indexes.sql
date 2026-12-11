@@ -2,25 +2,12 @@
 -- Migration 006: فهارس مفقودة + تحسينات إضافية
 -- =====================================================
 -- login_attempts — يُستعلم كثيراً بـ attempt_key
-ALTER TABLE login_attempts
-
 -- quiz_questions — يُجلب دائماً بـ quiz_id
-ALTER TABLE quiz_questions
-
 -- quiz_attempts — يُجلب بـ student+quiz لفحص عدد المحاولات
-ALTER TABLE quiz_attempts
-
 -- grades — فلترة بـ student+course متكررة
-ALTER TABLE grades
-
 -- notifications — حذف الإشعارات القديمة (cleanup)
-ALTER TABLE notifications
-
 -- activity_log — partitioning جاهز بـ created_at
 -- (الـ partition نفسه يحتاج موافقة منفصلة)
-ALTER TABLE activity_log
-
-SELECT 'Migration 006 complete' AS status;
 
 CREATE INDEX IF NOT EXISTS idx_key_locked ON login_attempts (attempt_key, locked_until);
 CREATE INDEX IF NOT EXISTS idx_quiz_sort ON quiz_questions (quiz_id, sort_order);
@@ -70,4 +57,5 @@ CREATE INDEX IF NOT EXISTS idx_att_composite
 CREATE INDEX IF NOT EXISTS idx_courses_updated_at ON courses (updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_lessons_updated_at ON lessons (updated_at) WHERE updated_at IS NOT NULL;
 
+SELECT 'Migration 006 complete' AS status;
 SELECT 'Phase 7 native improvements applied' AS status;
