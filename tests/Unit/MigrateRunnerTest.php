@@ -89,6 +89,20 @@ class MigrateRunnerTest extends TestCase
             'MIGRATION_ORDER.md يجب ألا يُشير لـ php artisan (هذا ليس Laravel)');
     }
 
+    public function test_unapproved_security_logging_migration_is_marked_manual_review(): void
+    {
+        $file = $this->migrationsDir . '/007b_security_logging.sql';
+        $this->assertFileExists($file);
+        $header = file_get_contents($file, false, null, 0, 2048);
+        $this->assertMatchesRegularExpression(
+            '/^\\s*--\\s*RUYA-MIGRATION:\\s*MANUAL-REVIEW\\s*$/mi',
+            $header
+        );
+
+        $runner = file_get_contents(RUYA_ROOT . '/cli/migrate.php');
+        $this->assertStringContainsString('isManualReviewMigration', $runner);
+    }
+
     public function test_cli_migrate_file_exists(): void
     {
         $this->assertFileExists(RUYA_ROOT . '/cli/migrate.php',
