@@ -454,9 +454,22 @@ BEGIN
         ALTER TABLE public.process_audit_log ENABLE ROW LEVEL SECURITY;
         ALTER TABLE public.process_audit_log FORCE ROW LEVEL SECURITY;
         DROP POLICY IF EXISTS ruya_process_audit_tenant ON public.process_audit_log;
+        DROP POLICY IF EXISTS ruya_process_audit_insert ON public.process_audit_log;
         CREATE POLICY ruya_process_audit_tenant ON public.process_audit_log
+            FOR SELECT
             USING (
                 public.ruya_rls_bypass()
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = process_audit_log.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
+            );
+        CREATE POLICY ruya_process_audit_insert ON public.process_audit_log
+            FOR INSERT
+            WITH CHECK (
+                public.ruya_rls_bypass()
+                OR user_id IS NULL
                 OR EXISTS (
                     SELECT 1 FROM public.institution_users iu
                     WHERE iu.user_id = process_audit_log.user_id
