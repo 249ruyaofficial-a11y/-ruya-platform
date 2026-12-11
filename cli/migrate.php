@@ -61,6 +61,13 @@ if (!$files) { warn("لا توجد ملفات migration في /migrations/"); exi
 
 usort($files, fn($a, $b) => basename($a) <=> basename($b)); // ترتيب أبجدي = ترتيب زمني
 
+// Files with this header are preserved for review and never auto-applied.
+function isManualReviewMigration(string $file): bool {
+    $header = file_get_contents($file, false, null, 0, 2048);
+    return is_string($header)
+        && preg_match('/^\\s*--\\s*RUYA-MIGRATION:\\s*MANUAL-REVIEW\\s*$/mi', $header) === 1;
+}
+
 // ─── STATUS mode ─────────────────────────────────────
 if ($status) {
     echo "\n" . clr('=== Migration Status ===', 'bold') . "\n\n";
@@ -84,10 +91,17 @@ if ($status) {
 }
 
 // ─── RUN pending migrations ───────────────────────────
-$pending = array_filter($files, fn($f) => !isset($applied[basename($f)]));
+$manualReview = array_filter($files, fn($f) => isManualReviewMigration($f));
+$pending = array_filter(
+    $files,
+    fn($f) => !isset($applied[basename($f)]) && !isManualReviewMigration($f)
+);
 
 if (!$pending) {
-    ok("لا توجد migrations معلّقة. قاعدة البيانات محدّثة.");
+    ok("لا توجد migrations معتمدة معلّقة.");
+    if ($manualReview) {
+        warn(count($manualReview) . " ملف/ملفات محفوظة للمراجعة اليدوية ولم يتم تنفيذها.");
+    }
     exit(0);
 }
 
