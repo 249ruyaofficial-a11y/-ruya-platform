@@ -906,7 +906,35 @@ AS $ruya$
 DECLARE
     v_inserted INTEGER;
 BEGIN
-    IF p_user_id <= 0 OR p_token !~ '^[a-fA-F0-9]{64}-- Restrict ruya_auth password changes to the identity whose context
+    IF p_user_id <= 0 OR length(p_token) <> 64 OR p_token ~ '[^a-fA-F0-9]' THEN
+        RAISE EXCEPTION 'Invalid MFA pending session input'
+            USING ERRCODE = '22023';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.users u
+         WHERE u.user_id = p_user_id
+           AND u.mfa_enabled = TRUE
+           AND u.is_active = TRUE
+           AND u.deleted_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'MFA is not enabled for this active user'
+            USING ERRCODE = '42501';
+    END IF;
+
+    INSERT INTO public.mfa_pending_sessions (session_token, user_id, ip_address)
+    VALUES (p_token, p_user_id, p_ip)
+    ON CONFLICT (session_token) DO NOTHING;
+
+    GET DIAGNOSTICS v_inserted = ROW_COUNT;
+    RETURN v_inserted = 1;
+END;
+$ruya$;
+
+REVOKE ALL ON FUNCTION public.ruya_create_mfa_pending_session(INTEGER, TEXT, INET) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_create_mfa_pending_session(INTEGER, TEXT, INET) TO ruya_auth;
+
+-- Restrict ruya_auth password changes to the identity whose context
 -- was explicitly established by AuthDatabase::resetPassword().
 DROP POLICY IF EXISTS ruya_users_auth_update ON public.users;
 CREATE POLICY ruya_users_auth_update
