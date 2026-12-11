@@ -342,11 +342,34 @@ BEGIN
         CREATE POLICY ruya_user_notifications ON public.notifications
             USING (
                 public.ruya_rls_bypass()
-                OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = notifications.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
             )
             WITH CHECK (
                 public.ruya_rls_bypass()
-                OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = notifications.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
+            );
+    END IF;
+
+    IF to_regclass('public.activity_log_legacy') IS NOT NULL THEN
+        ALTER TABLE public.activity_log_legacy ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE public.activity_log_legacy FORCE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS ruya_activity_log_tenant ON public.activity_log_legacy;
+        CREATE POLICY ruya_activity_log_tenant ON public.activity_log_legacy
+            USING (
+                public.ruya_rls_bypass()
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = activity_log_legacy.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
             );
     END IF;
 
