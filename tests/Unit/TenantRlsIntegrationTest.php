@@ -374,12 +374,16 @@ class TenantRlsIntegrationTest extends TestCase
             "SELECT
                 has_table_privilege('ruya_app', 'public.mfa_pending_sessions', 'SELECT') AS app_can_read,
                 has_table_privilege('ruya_app', 'public.mfa_pending_sessions', 'INSERT') AS app_can_insert,
-                has_table_privilege('ruya_auth', 'public.mfa_pending_sessions', 'SELECT') AS auth_can_read"
+                has_table_privilege('ruya_auth', 'public.mfa_pending_sessions', 'SELECT') AS auth_can_read,
+                has_table_privilege('ruya_auth', 'public.mfa_pending_sessions', 'INSERT') AS auth_can_insert,
+                has_sequence_privilege('ruya_auth', 'public.password_resets_id_seq', 'USAGE') AS auth_can_use_reset_sequence"
         );
 
         $this->assertFalse(filter_var($privileges['app_can_read'], FILTER_VALIDATE_BOOLEAN));
         $this->assertFalse(filter_var($privileges['app_can_insert'], FILTER_VALIDATE_BOOLEAN));
         $this->assertFalse(filter_var($privileges['auth_can_read'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertTrue(filter_var($privileges['auth_can_insert'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertTrue(filter_var($privileges['auth_can_use_reset_sequence'], FILTER_VALIDATE_BOOLEAN));
 
         $token = bin2hex(random_bytes(32));
         AuthDatabase::createMfaPendingSession(910003, $token, '127.0.0.1');
