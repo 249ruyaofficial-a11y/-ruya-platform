@@ -155,13 +155,36 @@ BEGIN
     ALTER TABLE public.institution_users FORCE ROW LEVEL SECURITY;
     DROP POLICY IF EXISTS ruya_tenant_isolation ON public.institution_users;
     DROP POLICY IF EXISTS ruya_institution_membership ON public.institution_users;
-    CREATE POLICY ruya_institution_membership ON public.institution_users
+    DROP POLICY IF EXISTS ruya_institution_membership_select ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_membership_insert ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_membership_update ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_membership_delete ON public.institution_users;
+    CREATE POLICY ruya_institution_membership_select ON public.institution_users
+        FOR SELECT
         USING (
             public.ruya_rls_bypass()
             OR institution_id = public.ruya_rls_tenant_id()
             OR user_id = NULLIF(current_setting('ruya.user_id', true), '')::integer
+        );
+    CREATE POLICY ruya_institution_membership_insert ON public.institution_users
+        FOR INSERT
+        WITH CHECK (
+            public.ruya_rls_bypass()
+            OR institution_id = public.ruya_rls_tenant_id()
+        );
+    CREATE POLICY ruya_institution_membership_update ON public.institution_users
+        FOR UPDATE
+        USING (
+            public.ruya_rls_bypass()
+            OR institution_id = public.ruya_rls_tenant_id()
         )
         WITH CHECK (
+            public.ruya_rls_bypass()
+            OR institution_id = public.ruya_rls_tenant_id()
+        );
+    CREATE POLICY ruya_institution_membership_delete ON public.institution_users
+        FOR DELETE
+        USING (
             public.ruya_rls_bypass()
             OR institution_id = public.ruya_rls_tenant_id()
         );
