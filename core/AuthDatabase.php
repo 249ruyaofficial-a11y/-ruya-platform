@@ -114,7 +114,7 @@ final class AuthDatabase
     private static function withAuthUserContext(int $userId, callable $operation): mixed
     {
         if ($userId <= 0) {
-            throw new \\InvalidArgumentException('A positive authentication user ID is required');
+            throw new \InvalidArgumentException('A positive authentication user ID is required');
         }
 
         $pdo = self::connection();
@@ -126,9 +126,9 @@ final class AuthDatabase
         try {
             if (!$ownsTransaction) {
                 $state = $pdo->query("SELECT current_setting('ruya.auth_user_id', true) AS auth_user_id")
-                    ->fetch(\\PDO::FETCH_ASSOC) ?: [];
+                    ->fetch(\PDO::FETCH_ASSOC) ?: [];
                 if (($state['auth_user_id'] ?? '') !== (string)$userId) {
-                    throw new \\LogicException('An authentication transaction cannot change user context');
+                    throw new \LogicException('An authentication transaction cannot change user context');
                 }
             }
 
@@ -140,7 +140,7 @@ final class AuthDatabase
                 $pdo->commit();
             }
             return $result;
-        } catch (\\Throwable $e) {
+        } catch (\Throwable $e) {
             if ($ownsTransaction && $pdo->inTransaction()) {
                 $pdo->rollBack();
             }
@@ -151,10 +151,10 @@ final class AuthDatabase
     public static function createMfaPendingSession(int $userId, string $token, ?string $ipAddress): void
     {
         if (strlen($token) !== 64 || !ctype_xdigit($token)) {
-            throw new \\InvalidArgumentException('Invalid MFA pending token');
+            throw new \InvalidArgumentException('Invalid MFA pending token');
         }
 
-        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $token, $ipAddress): void {
+        self::withAuthUserContext($userId, static function (\PDO $pdo) use ($userId, $token, $ipAddress): void {
             $stmt = $pdo->prepare(
                 'INSERT INTO public.mfa_pending_sessions (session_token, user_id, ip_address)
                  VALUES (?, ?, ?::inet)
@@ -162,7 +162,7 @@ final class AuthDatabase
             );
             $stmt->execute([$token, $userId, $ipAddress]);
             if ($stmt->rowCount() !== 1) {
-                throw new \\RuntimeException('Could not create an MFA pending session');
+                throw new \RuntimeException('Could not create an MFA pending session');
             }
         });
     }
@@ -183,20 +183,20 @@ final class AuthDatabase
 
     public static function fetchMfaSecret(int $userId): ?string
     {
-        return self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId): ?string {
+        return self::withAuthUserContext($userId, static function (\PDO $pdo) use ($userId): ?string {
             $stmt = $pdo->prepare(
                 'SELECT secret FROM public.user_mfa_secrets
                  WHERE user_id = ? AND confirmed_at IS NOT NULL'
             );
             $stmt->execute([$userId]);
-            $row = $stmt->fetch(\\PDO::FETCH_ASSOC);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
             return $row ? (string)$row['secret'] : null;
         });
     }
 
     public static function consumeMfaBackupCode(int $userId, string $codeHash): bool
     {
-        return self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $codeHash): bool {
+        return self::withAuthUserContext($userId, static function (\PDO $pdo) use ($userId, $codeHash): bool {
             $stmt = $pdo->prepare(
                 'UPDATE public.user_mfa_backup_codes
                     SET used_at = NOW()
@@ -204,17 +204,17 @@ final class AuthDatabase
                 RETURNING code_id'
             );
             $stmt->execute([$userId, $codeHash]);
-            return (bool)$stmt->fetch(\\PDO::FETCH_ASSOC);
+            return (bool)$stmt->fetch(\PDO::FETCH_ASSOC);
         });
     }
 
     public static function storePasswordReset(int $userId, string $tokenHash, string $expiresAt): void
     {
         if ($userId <= 0 || !preg_match('/^[a-f0-9]{64}$/i', $tokenHash)) {
-            throw new \\InvalidArgumentException('Invalid password reset request');
+            throw new \InvalidArgumentException('Invalid password reset request');
         }
 
-        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $tokenHash, $expiresAt): void {
+        self::withAuthUserContext($userId, static function (\PDO $pdo) use ($userId, $tokenHash, $expiresAt): void {
             $stmt = $pdo->prepare(
                 'INSERT INTO public.password_resets (user_id, token_hash, expires_at)
                  VALUES (?, ?, ?)
@@ -244,8 +244,8 @@ final class AuthDatabase
      * broad UPDATE access to the global users table.
      */
     public static function resetPassword(int $userId, string $passwordHash): void
-    { 
-        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $passwordHash): void {
+    {
+        self::withAuthUserContext($userId, static function (\PDO $pdo) use ($userId, $passwordHash): void {
             $update = $pdo->prepare(
                 'UPDATE public.users SET password = ?, updated_at = NOW() WHERE user_id = ?'
             );
@@ -253,7 +253,7 @@ final class AuthDatabase
             $update->execute();
 
             if ($update->rowCount() !== 1) {
-                throw new \\RuntimeException('The account could not be updated');
+                throw new \RuntimeException('The account could not be updated');
             }
 
             $deleteReset = $pdo->prepare('DELETE FROM public.password_resets WHERE user_id = ?');
