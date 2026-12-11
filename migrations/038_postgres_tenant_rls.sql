@@ -421,6 +421,29 @@ BEGIN
             );
     END IF;
 
+    IF to_regclass('public.security_events') IS NOT NULL THEN
+        ALTER TABLE public.security_events ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE public.security_events FORCE ROW LEVEL SECURITY;
+        DROP POLICY IF EXISTS ruya_security_events_tenant ON public.security_events;
+        CREATE POLICY ruya_security_events_tenant ON public.security_events
+            USING (
+                public.ruya_rls_bypass()
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = security_events.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
+            )
+            WITH CHECK (
+                public.ruya_rls_bypass()
+                OR EXISTS (
+                    SELECT 1 FROM public.institution_users iu
+                    WHERE iu.user_id = security_events.user_id
+                      AND iu.institution_id = public.ruya_rls_tenant_id()
+                )
+            );
+    END IF;
+
     IF to_regclass('public.activity_log_legacy') IS NOT NULL THEN
         ALTER TABLE public.activity_log_legacy ENABLE ROW LEVEL SECURITY;
         ALTER TABLE public.activity_log_legacy FORCE ROW LEVEL SECURITY;
