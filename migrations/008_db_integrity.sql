@@ -1,3 +1,4 @@
+-- RUYA-MIGRATION: MANUAL-REVIEW
 -- =====================================================
 -- Migration 008: Database Security & Integrity
 -- اقتراح للمراجعة — لا تنفذ قبل الاختبار
