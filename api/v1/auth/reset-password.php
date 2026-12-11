@@ -29,7 +29,7 @@ if ($pwErrors) {
 $tokenHash = hash('sha256', $token);
 $db        = Database::getInstance();
 
-$reset = $db->fetchOne(
+$reset = \\Ruya\\Core\\AuthDatabase::fetchOne(
     "SELECT pr.*, u.user_id, u.email, u.username
      FROM password_resets pr
      JOIN users u ON pr.user_id = u.user_id
