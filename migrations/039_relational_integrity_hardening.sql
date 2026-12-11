@@ -466,6 +466,197 @@ CREATE POLICY ruya_parent_student_tenant
     );
 
 -- -----------------------------------------------------
+-- 6A. Bind academic actors to the same institution as
+-- the records they create. RLS controls row visibility;
+-- these constraints validate the relationships themselves.
+-- -----------------------------------------------------
+DO $ruya$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.courses'::regclass AND conname='fk_courses_instructor_membership') THEN
+        ALTER TABLE public.courses
+            ADD CONSTRAINT fk_courses_instructor_membership
+            FOREIGN KEY (instructor_id, institution_id)
+            REFERENCES public.institution_users (user_id, institution_id)
+            ON DELETE RESTRICT NOT VALID;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.grades'::regclass AND conname='fk_grades_course_institution') THEN
+        ALTER TABLE public.grades
+            ADD CONSTRAINT fk_grades_course_institution
+            FOREIGN KEY (course_id, institution_id)
+            REFERENCES public.courses (course_id, institution_id)
+            ON DELETE RESTRICT NOT VALID;
+    END IF;
+
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid='public.grades'::regclass AND conname='fk_grades_teacher_membership') THEN
+        ALTER TABLE public.grades
+            ADD CONSTRAINT fk_grades_teacher_membership
+            FOREIGN KEY (teacher_id, institution_id)
+            REFERENCES public.institution_users (user_id, institution_id)
+            ON DELETE RESTRICT NOT VALID;
+    END IF;
+END;
+$ruya$;
+
+CREATE OR REPLACE FUNCTION public.ruya_validate_course_instructor()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+BEGIN
+    IF NEW.institution_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.institution_users iu
+         WHERE iu.user_id = NEW.instructor_id
+           AND iu.institution_id = NEW.institution_id
+           AND iu.role_in_inst IN ('teacher', 'admin')
+    ) THEN
+        RAISE EXCEPTION 'Course instructor must be a teacher or administrator in the same institution'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$ruya$;
+
+DROP TRIGGER IF EXISTS trg_ruya_course_instructor_tenant ON public.courses;
+CREATE TRIGGER trg_ruya_course_instructor_tenant
+    BEFORE INSERT OR UPDATE OF instructor_id, institution_id
+    ON public.courses
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_validate_course_instructor();
+
+CREATE OR REPLACE FUNCTION public.ruya_validate_grade_tenant()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_institution_id INTEGER;
+BEGIN
+    SELECT c.institution_id
+      INTO v_institution_id
+      FROM public.courses c
+     WHERE c.course_id = NEW.course_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Grade course does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.institution_id IS DISTINCT FROM v_institution_id THEN
+        RAISE EXCEPTION 'Grade institution must match its course institution'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF v_institution_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.institution_users iu
+         WHERE iu.user_id = NEW.teacher_id
+           AND iu.institution_id = v_institution_id
+           AND iu.role_in_inst IN ('teacher', 'admin')
+    ) THEN
+        RAISE EXCEPTION 'Grade teacher must be a teacher or administrator in the course institution'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$ruya$;
+
+DROP TRIGGER IF EXISTS trg_ruya_grade_tenant ON public.grades;
+CREATE TRIGGER trg_ruya_grade_tenant
+    BEFORE INSERT OR UPDATE OF student_id, course_id, teacher_id, institution_id
+    ON public.grades
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_validate_grade_tenant();
+
+CREATE INDEX IF NOT EXISTS idx_grades_teacher_institution
+    ON public.grades (teacher_id, institution_id);
+
+CREATE OR REPLACE FUNCTION public.ruya_validate_assignment_teacher()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_institution_id INTEGER;
+BEGIN
+    SELECT c.institution_id
+      INTO v_institution_id
+      FROM public.courses c
+     WHERE c.course_id = NEW.course_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Assignment course does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF v_institution_id IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM public.institution_users iu
+         WHERE iu.user_id = NEW.teacher_id
+           AND iu.institution_id = v_institution_id
+           AND iu.role_in_inst IN ('teacher', 'admin')
+    ) THEN
+        RAISE EXCEPTION 'Assignment teacher must belong to the course institution'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$ruya$;
+
+DROP TRIGGER IF EXISTS trg_ruya_assignment_teacher_tenant ON public.assignments;
+CREATE TRIGGER trg_ruya_assignment_teacher_tenant
+    BEFORE INSERT OR UPDATE OF teacher_id, course_id
+    ON public.assignments
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_validate_assignment_teacher();
+
+CREATE OR REPLACE FUNCTION public.ruya_validate_attendance_tenant()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $ruya$
+DECLARE
+    v_institution_id INTEGER;
+BEGIN
+    SELECT c.institution_id
+      INTO v_institution_id
+      FROM public.courses c
+     WHERE c.course_id = NEW.course_id;
+
+    IF NOT FOUND OR v_institution_id IS NULL THEN
+        RAISE EXCEPTION 'Attendance must belong to an institution-owned course'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.institution_users iu
+         WHERE iu.user_id = NEW.student_id
+           AND iu.institution_id = v_institution_id
+           AND iu.role_in_inst = 'student'
+    ) THEN
+        RAISE EXCEPTION 'Attendance student must belong to the course institution'
+            USING ERRCODE = '23514';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.institution_users iu
+         WHERE iu.user_id = NEW.teacher_id
+           AND iu.institution_id = v_institution_id
+           AND iu.role_in_inst IN ('teacher', 'admin')
+    ) THEN
+        RAISE EXCEPTION 'Attendance teacher must belong to the course institution'
+            USING ERRCODE = '23514';
+    END IF;
+    RETURN NEW;
+END;
+$ruya$;
+
+DROP TRIGGER IF EXISTS trg_ruya_attendance_tenant ON public.attendance;
+CREATE TRIGGER trg_ruya_attendance_tenant
+    BEFORE INSERT OR UPDATE OF student_id, course_id, teacher_id
+    ON public.attendance
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_validate_attendance_tenant();
+
+-- -----------------------------------------------------
 -- 7. Domain checks. NOT VALID avoids blocking migration
 -- on historical rows; they are enforced for new changes.
 -- -----------------------------------------------------
