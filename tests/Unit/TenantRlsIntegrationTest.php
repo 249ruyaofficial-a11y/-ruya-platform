@@ -501,4 +501,42 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertFalse($result, 'A grade cannot be attributed to a teacher from a different institution');
     }
 
+    public function test_queue_statistics_view_respects_tenant_rls(): void
+    {
+        $beforeA = TenantContext::as(910001, fn() =>
+            $this->db->fetchOne("SELECT COALESCE((SELECT pending FROM v_queue_stats WHERE queue='low'), 0) AS pending")
+        );
+        $beforeB = TenantContext::as(910002, fn() =>
+            $this->db->fetchOne("SELECT COALESCE((SELECT pending FROM v_queue_stats WHERE queue='low'), 0) AS pending")
+        );
+
+        $insertA = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                "INSERT INTO job_queue (job_class, payload, status, queue, institution_id)
+                 VALUES (?, '{}'::jsonb, 'pending', 'low', ?)",
+                'si', 'Ruya\\\\Tests\\\\TenantAJob', 910001
+            )
+        );
+        $insertB = TenantContext::as(910002, fn() =>
+            $this->db->query(
+                "INSERT INTO job_queue (job_class, payload, status, queue, institution_id)
+                 VALUES (?, '{}'::jsonb, 'pending', 'low', ?)",
+                'si', 'Ruya\\\\Tests\\\\TenantBJob', 910002
+            )
+        );
+
+        $this->assertNotFalse($insertA);
+        $this->assertNotFalse($insertB);
+
+        $afterA = TenantContext::as(910001, fn() =>
+            $this->db->fetchOne("SELECT COALESCE((SELECT pending FROM v_queue_stats WHERE queue='low'), 0) AS pending")
+        );
+        $afterB = TenantContext::as(910002, fn() =>
+            $this->db->fetchOne("SELECT COALESCE((SELECT pending FROM v_queue_stats WHERE queue='low'), 0) AS pending")
+        );
+
+        $this->assertSame(1, (int)$afterA['pending'] - (int)$beforeA['pending']);
+        $this->assertSame(1, (int)$afterB['pending'] - (int)$beforeB['pending']);
+    }
+
 }
