@@ -486,48 +486,4 @@ CREATE POLICY ruya_certificates_tenant ON public.certificates
         )
     );
 
-ALTER TABLE public.quiz_answer_details ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.quiz_answer_details FORCE ROW LEVEL SECURITY;
-DROP POLICY IF EXISTS ruya_quiz_answer_detail_tenant ON public.quiz_answer_details;
-CREATE POLICY ruya_quiz_answer_detail_tenant ON public.quiz_answer_details
-    FOR ALL TO ruya_app
-    USING (
-        public.ruya_rls_bypass()
-        OR EXISTS (
-            SELECT 1
-              FROM public.quiz_attempts qa
-              JOIN public.quizzes q ON q.quiz_id = qa.quiz_id
-              JOIN public.courses c ON c.course_id = q.course_id
-              JOIN public.institution_users iu
-                ON iu.user_id = qa.student_id
-               AND iu.institution_id = public.ruya_rls_tenant_id()
-               AND iu.role_in_inst = 'student'
-             WHERE qa.attempt_id = quiz_answer_details.attempt_id
-               AND qa.quiz_id = quiz_answer_details.quiz_id
-               AND (
-                   c.institution_id = public.ruya_rls_tenant_id()
-                   OR (c.institution_id IS NULL AND c.access_type = 'public')
-               )
-        )
-    )
-    WITH CHECK (
-        public.ruya_rls_bypass()
-        OR EXISTS (
-            SELECT 1
-              FROM public.quiz_attempts qa
-              JOIN public.quizzes q ON q.quiz_id = qa.quiz_id
-              JOIN public.courses c ON c.course_id = q.course_id
-              JOIN public.institution_users iu
-                ON iu.user_id = qa.student_id
-               AND iu.institution_id = public.ruya_rls_tenant_id()
-               AND iu.role_in_inst = 'student'
-             WHERE qa.attempt_id = quiz_answer_details.attempt_id
-               AND qa.quiz_id = quiz_answer_details.quiz_id
-               AND (
-                   c.institution_id = public.ruya_rls_tenant_id()
-                   OR (c.institution_id IS NULL AND c.access_type = 'public')
-               )
-        )
-    );
-
 SELECT 'Migration 041 complete: tenant membership foreign keys extended to staff and actors' AS status;
