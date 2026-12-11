@@ -486,6 +486,8 @@ CREATE POLICY ruya_certificates_tenant ON public.certificates
         )
     );
 
+ALTER TABLE public.quiz_answer_details ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.quiz_answer_details FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS ruya_quiz_answer_detail_tenant ON public.quiz_answer_details;
 CREATE POLICY ruya_quiz_answer_detail_tenant ON public.quiz_answer_details
     FOR ALL TO ruya_app
