@@ -108,14 +108,144 @@ final class AuthDatabase
     }
 
     /**
+     * Run an identity-only operation with a transaction-local authenticated
+     * user context. The setting is reset automatically when the transaction ends.
+     */
+    private static function withAuthUserContext(int $userId, callable $operation): mixed
+    {
+        if ($userId <= 0) {
+            throw new \\InvalidArgumentException('A positive authentication user ID is required');
+        }
+
+        $pdo = self::connection();
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            if (!$ownsTransaction) {
+                $state = $pdo->query("SELECT current_setting('ruya.auth_user_id', true) AS auth_user_id")
+                    ->fetch(\\PDO::FETCH_ASSOC) ?: [];
+                if (($state['auth_user_id'] ?? '') !== (string)$userId) {
+                    throw new \\LogicException('An authentication transaction cannot change user context');
+                }
+            }
+
+            $context = $pdo->prepare("SELECT set_config('ruya.auth_user_id', ?, true)");
+            $context->execute([(string)$userId]);
+
+            $result = $operation($pdo);
+            if ($ownsTransaction) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\\Throwable $e) {
+            if ($ownsTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    public static function createMfaPendingSession(int $userId, string $token, ?string $ipAddress): void
+    {
+        if (strlen($token) !== 64 || !ctype_xdigit($token)) {
+            throw new \\InvalidArgumentException('Invalid MFA pending token');
+        }
+
+        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $token, $ipAddress): void {
+            $stmt = $pdo->prepare(
+                'INSERT INTO public.mfa_pending_sessions (session_token, user_id, ip_address)
+                 VALUES (?, ?, ?::inet)
+                 ON CONFLICT (session_token) DO NOTHING'
+            );
+            $stmt->execute([$token, $userId, $ipAddress]);
+            if ($stmt->rowCount() !== 1) {
+                throw new \\RuntimeException('Could not create an MFA pending session');
+            }
+        });
+    }
+
+    public static function consumeMfaPendingSession(string $token): ?int
+    {
+        if (strlen($token) !== 64 || !ctype_xdigit($token)) {
+            return null;
+        }
+
+        $row = self::fetchOne(
+            'SELECT public.ruya_consume_mfa_pending_session(?) AS user_id',
+            's',
+            $token
+        );
+        return isset($row['user_id']) ? (int)$row['user_id'] : null;
+    }
+
+    public static function fetchMfaSecret(int $userId): ?string
+    {
+        return self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId): ?string {
+            $stmt = $pdo->prepare(
+                'SELECT secret FROM public.user_mfa_secrets
+                 WHERE user_id = ? AND confirmed_at IS NOT NULL'
+            );
+            $stmt->execute([$userId]);
+            $row = $stmt->fetch(\\PDO::FETCH_ASSOC);
+            return $row ? (string)$row['secret'] : null;
+        });
+    }
+
+    public static function consumeMfaBackupCode(int $userId, string $codeHash): bool
+    {
+        return self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $codeHash): bool {
+            $stmt = $pdo->prepare(
+                'UPDATE public.user_mfa_backup_codes
+                    SET used_at = NOW()
+                  WHERE user_id = ? AND code_hash = ? AND used_at IS NULL
+                RETURNING code_id'
+            );
+            $stmt->execute([$userId, $codeHash]);
+            return (bool)$stmt->fetch(\\PDO::FETCH_ASSOC);
+        });
+    }
+
+    public static function storePasswordReset(int $userId, string $tokenHash, string $expiresAt): void
+    {
+        if ($userId <= 0 || !preg_match('/^[a-f0-9]{64}$/i', $tokenHash)) {
+            throw new \\InvalidArgumentException('Invalid password reset request');
+        }
+
+        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $tokenHash, $expiresAt): void {
+            $stmt = $pdo->prepare(
+                'INSERT INTO public.password_resets (user_id, token_hash, expires_at)
+                 VALUES (?, ?, ?)
+                 ON CONFLICT (user_id) DO UPDATE
+                    SET token_hash = EXCLUDED.token_hash,
+                        expires_at = EXCLUDED.expires_at,
+                        created_at = NOW()'
+            );
+            $stmt->execute([$userId, $tokenHash, $expiresAt]);
+        });
+    }
+
+    public static function findPasswordReset(string $tokenHash): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/i', $tokenHash)) {
+            return null;
+        }
+        return self::fetchOne(
+            'SELECT * FROM public.ruya_find_password_reset(?)',
+            's',
+            $tokenHash
+        );
+    }
+
+    /**
      * Complete a password reset atomically without granting the web role
      * broad UPDATE access to the global users table.
      */
     public static function resetPassword(int $userId, string $passwordHash): void
-    {
-        $pdo = self::connection();
-        $pdo->beginTransaction();
-        try {
+    { 
+        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $passwordHash): void {
             $update = $pdo->prepare(
                 'UPDATE public.users SET password = ?, updated_at = NOW() WHERE user_id = ?'
             );
@@ -123,26 +253,17 @@ final class AuthDatabase
             $update->execute();
 
             if ($update->rowCount() !== 1) {
-                throw new \RuntimeException('The account could not be updated');
+                throw new \\RuntimeException('The account could not be updated');
             }
 
             $deleteReset = $pdo->prepare('DELETE FROM public.password_resets WHERE user_id = ?');
-            self::bind($deleteReset, 'i', [$userId]);
-            $deleteReset->execute();
+            $deleteReset->execute([$userId]);
 
             $revokeTokens = $pdo->prepare(
                 'UPDATE public.api_tokens SET is_revoked = TRUE WHERE user_id = ?'
             );
-            self::bind($revokeTokens, 'i', [$userId]);
-            $revokeTokens->execute();
-
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
-        }
+            $revokeTokens->execute([$userId]);
+        });
     }
 
     private static function inferTypes(array $values): string
