@@ -14,7 +14,7 @@ Current sequence:
 - `006_missing_indexes.sql`
 - `007_exam_system.sql`
 - `007b_security_logging.sql` — manual review only; not approved for automatic execution.
-- `008_db_integrity.sql`
+- `008_db_integrity.sql` — manual review only; not approved for automatic execution.
 - `008b_saas_preparation.sql`
 - `009_pg_integrity.sql`
 - `010_materialized_views.sql`
