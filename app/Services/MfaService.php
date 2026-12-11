@@ -127,14 +127,11 @@ class MfaService
      */
     public function verifyOtp(int $userId, string $code): bool
     {
-        $row = $this->db->fetchOne(
-            "SELECT secret FROM user_mfa_secrets WHERE user_id = ? AND confirmed_at IS NOT NULL",
-            'i', $userId
-        );
+        $secret = \Ruya\Core\AuthDatabase::fetchMfaSecret($userId);
 
-        if (!$row) return false;
+        if (!$secret) return false;
 
-        $valid = TotpEngine::verify($row['secret'], $code);
+        $valid = TotpEngine::verify($secret, $code);
 
         if ($valid) {
             AuditService::log('mfa.otp_success', 'users', $userId);
@@ -152,19 +149,11 @@ class MfaService
     {
         $hash = TotpEngine::hashBackupCode($rawCode);
 
-        $row = $this->db->fetchOne(
-            "SELECT code_id FROM user_mfa_backup_codes
-             WHERE user_id = ? AND code_hash = ? AND used_at IS NULL",
-            'is', $userId, $hash
-        );
-
-        if (!$row) return false;
-
-        // تعليم الكود كمستخدم
-        $this->db->query(
-            "UPDATE user_mfa_backup_codes SET used_at = NOW() WHERE code_id = ?",
-            'i', $row['code_id']
-        );
+        // Atomically consume a one-time backup code through the
+        // least-privilege authentication connection, including during login.
+        if (!\Ruya\Core\AuthDatabase::consumeMfaBackupCode($userId, $hash)) {
+            return false;
+        }
 
         AuditService::log('mfa.backup_code_used', 'users', $userId, null, null, 'warning');
         Logger::warning('2FA backup code used', ['user_id' => $userId]);
@@ -179,18 +168,12 @@ class MfaService
      */
     public function createPendingSession(int $userId): string
     {
-        // تنظيف الجلسات المنتهية أولاً
-        $this->db->query(
-            "DELETE FROM mfa_pending_sessions WHERE expires_at < NOW()"
-        );
-
         $token = bin2hex(random_bytes(32));
 
-        $this->db->query(
-            "INSERT INTO mfa_pending_sessions (session_token, user_id, ip_address)
-             VALUES (?, ?, ?::inet)
-             ON CONFLICT DO NOTHING",
-            'sis', $token, $userId, $_SERVER['REMOTE_ADDR'] ?? null
+        \Ruya\Core\AuthDatabase::createMfaPendingSession(
+            $userId,
+            $token,
+            $_SERVER['REMOTE_ADDR'] ?? null
         );
 
         return $token;
@@ -201,14 +184,7 @@ class MfaService
      */
     public function resolvePendingSession(string $token): ?int
     {
-        $row = $this->db->fetchOne(
-            "DELETE FROM mfa_pending_sessions
-             WHERE session_token = ? AND expires_at > NOW()
-             RETURNING user_id",
-            's', $token
-        );
-
-        return $row ? (int)$row['user_id'] : null;
+        return \Ruya\Core\AuthDatabase::consumeMfaPendingSession($token);
     }
 
     /**
