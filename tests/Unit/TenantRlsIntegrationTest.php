@@ -2,6 +2,7 @@
 namespace Ruya\Tests\Unit;
 
 use Ruya\Tenant\TenantContext;
+use Ruya\Core\AuthDatabase;
 use Ruya\Tests\Support\TestCase;
 
 /**
