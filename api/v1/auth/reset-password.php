@@ -47,7 +47,7 @@ if (!$reset) {
     ApiResponse::error(400, 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
 }
 
-\Ruya\Core\\AuthDatabase::resetPassword(
+\Ruya\Core\AuthDatabase::resetPassword(
     (int)$reset['user_id'],
     Auth::hashPassword($password)
 );
