@@ -332,8 +332,8 @@ class Auth {
             $db     = Database::getInstance();
             $userId = $_SESSION['user_id'] ?? null;
 
-            // FIX: التحقق من صحة الـ IP قبل تمريره لـ ?::inet
-            // IP غير صالح كان يُبتلع هادئاً ويُفقد سجل التدقيق
+            // ip_address is VARCHAR(50) in the baseline and partitioned schema.
+            // Validate the value before storing it; do not cast it to PostgreSQL INET.
             $rawIp = $_SERVER['REMOTE_ADDR'] ?? '';
             $ip    = filter_var($rawIp, FILTER_VALIDATE_IP) ? $rawIp : null;
 
@@ -360,7 +360,7 @@ class Auth {
             $db->query(
                 "INSERT INTO activity_log
                  (user_id, institution_id, action, entity_type, entity_id, ip_address, user_agent, extra_data)
-                 VALUES (?,?,?,?,?,?::inet,?,?::jsonb)",
+                 VALUES (?,?,?,?,?,?,?,?::jsonb)",
                 'iississs',
                 $userId, $instId, $action, $entityType, $entityId, $ip, $ua, $extraJson
             );
