@@ -213,4 +213,88 @@ CREATE INDEX IF NOT EXISTS idx_requests_processor_tenant
 CREATE INDEX IF NOT EXISTS idx_attempts_student_tenant
     ON public.quiz_attempts (student_id, institution_id);
 
+-- New rows must receive their tenant key from the authoritative parent.
+-- Otherwise NULL would make a MATCH SIMPLE composite FK skip validation.
+CREATE OR REPLACE FUNCTION public.ruya_set_course_child_tenant_id()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+    v_institution_id INTEGER;
+BEGIN
+    SELECT c.institution_id
+      INTO v_institution_id
+      FROM public.courses c
+     WHERE c.course_id = NEW.course_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Parent course does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.institution_id IS NOT NULL
+       AND NEW.institution_id IS DISTINCT FROM v_institution_id THEN
+        RAISE EXCEPTION 'Child institution must match its course institution'
+            USING ERRCODE = '23514';
+    END IF;
+
+    NEW.institution_id := v_institution_id;
+    RETURN NEW;
+END;
+$;
+
+CREATE OR REPLACE FUNCTION public.ruya_set_quiz_attempt_tenant_id()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = pg_catalog, public, pg_temp
+AS $
+DECLARE
+    v_institution_id INTEGER;
+BEGIN
+    SELECT q.institution_id
+      INTO v_institution_id
+      FROM public.quizzes q
+     WHERE q.quiz_id = NEW.quiz_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Parent quiz does not exist'
+            USING ERRCODE = '23503';
+    END IF;
+
+    IF NEW.institution_id IS NOT NULL
+       AND NEW.institution_id IS DISTINCT FROM v_institution_id THEN
+        RAISE EXCEPTION 'Attempt institution must match its quiz institution'
+            USING ERRCODE = '23514';
+    END IF;
+
+    NEW.institution_id := v_institution_id;
+    RETURN NEW;
+END;
+$;
+
+DROP TRIGGER IF EXISTS trg_ruya_assignments_tenant_id ON public.assignments;
+CREATE TRIGGER trg_ruya_assignments_tenant_id
+    BEFORE INSERT OR UPDATE OF course_id, institution_id
+    ON public.assignments
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_set_course_child_tenant_id();
+
+DROP TRIGGER IF EXISTS trg_ruya_attendance_tenant_id ON public.attendance;
+CREATE TRIGGER trg_ruya_attendance_tenant_id
+    BEFORE INSERT OR UPDATE OF course_id, institution_id
+    ON public.attendance
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_set_course_child_tenant_id();
+
+DROP TRIGGER IF EXISTS trg_ruya_quiz_attempt_tenant_id ON public.quiz_attempts;
+CREATE TRIGGER trg_ruya_quiz_attempt_tenant_id
+    BEFORE INSERT OR UPDATE OF quiz_id, institution_id
+    ON public.quiz_attempts
+    FOR EACH ROW
+    EXECUTE FUNCTION public.ruya_set_quiz_attempt_tenant_id();
+
+REVOKE ALL ON FUNCTION public.ruya_set_course_child_tenant_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ruya_set_quiz_attempt_tenant_id() FROM PUBLIC;
+
 SELECT 'Migration 041 complete: tenant membership foreign keys extended to staff and actors' AS status;
