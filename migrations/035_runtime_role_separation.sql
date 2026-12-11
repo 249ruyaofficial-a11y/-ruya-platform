@@ -27,8 +27,8 @@ ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO ruya_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT USAGE, SELECT ON SEQUENCES TO ruya_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
-    GRANT EXECUTE ON FUNCTIONS TO ruya_app;
+-- Do not default-grant EXECUTE on every future function. Add narrow grants
+-- only for specific application entry points after reviewing their bodies.
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
     GRANT SELECT ON TABLES TO ruya_readonly;
 
