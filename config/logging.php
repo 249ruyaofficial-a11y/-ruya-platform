@@ -3,7 +3,9 @@
 // config/logging.php — Logging Configuration
 // =====================================================
 
-define('LOG_DIR',        RUYA_ROOT . '/logs/');
+if (!defined('LOG_DIR')) {
+    define('LOG_DIR', RUYA_ROOT . '/logs/');
+}
 define('LOG_APP',        LOG_DIR . 'app.log');
 define('LOG_SECURITY',   LOG_DIR . 'security.log');
 define('LOG_DB',         LOG_DIR . 'db.log');
