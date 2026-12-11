@@ -130,4 +130,4 @@ jobs:
           DB_USER: ruya_app
           DB_PASS: ci_app_password_only
           DB_SSLMODE: disable
-        run: vendor/bin/phpunit --no-coverage --testsuite=Unit
+        run: vendor/bin/phpunit --no-coverage --testsuite=Unit --display-deprecations --display-phpunit-deprecations --display-incomplete
