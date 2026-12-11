@@ -32,6 +32,17 @@ REVOKE ALL ON FUNCTION public.ruya_rls_bypass() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.ruya_rls_tenant_id() TO ruya_app, ruya_readonly, ruya_migrate;
 GRANT EXECUTE ON FUNCTION public.ruya_rls_bypass() TO ruya_app, ruya_readonly, ruya_migrate;
 
+-- Authentication identity role: read identities/memberships, create identities,
+-- and perform only the narrow password-reset/token-revocation updates.
+GRANT SELECT, INSERT ON public.users TO ruya_auth;
+GRANT USAGE, SELECT ON SEQUENCE users_user_id_seq TO ruya_auth;
+GRANT SELECT, INSERT ON public.institution_users TO ruya_auth;
+GRANT SELECT ON public.roles, public.api_tokens, public.password_resets TO ruya_auth;
+GRANT DELETE ON public.password_resets TO ruya_auth;
+GRANT UPDATE (password, updated_at) ON public.users TO ruya_auth;
+GRANT UPDATE (is_revoked) ON public.api_tokens TO ruya_auth;
+REVOKE INSERT, DELETE ON public.users FROM ruya_app;
+
 DO $ruya_rls_migration$
 DECLARE
     item RECORD;
@@ -159,8 +170,14 @@ BEGIN
     DROP POLICY IF EXISTS ruya_institution_membership_insert ON public.institution_users;
     DROP POLICY IF EXISTS ruya_institution_membership_update ON public.institution_users;
     DROP POLICY IF EXISTS ruya_institution_membership_delete ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_auth_select ON public.institution_users;
+    DROP POLICY IF EXISTS ruya_institution_auth_insert ON public.institution_users;
+    CREATE POLICY ruya_institution_auth_select ON public.institution_users
+        FOR SELECT TO ruya_auth USING (true);
+    CREATE POLICY ruya_institution_auth_insert ON public.institution_users
+        FOR INSERT TO ruya_auth WITH CHECK (true);
     CREATE POLICY ruya_institution_membership_select ON public.institution_users
-        FOR SELECT
+        FOR SELECT TO ruya_app
         USING (
             public.ruya_rls_bypass()
             OR institution_id = public.ruya_rls_tenant_id()
@@ -189,14 +206,52 @@ BEGIN
             OR institution_id = public.ruya_rls_tenant_id()
         );
 
-    -- users is the global identity table (one person may belong to several
-    -- institutions). Authentication currently resolves accounts before a
-    -- tenant is known, so the old USING (true) compatibility policy is removed
-    -- and RLS is disabled here rather than falsely claiming database isolation.
-    -- Tenant-facing user listing/mutations remain membership-scoped in app code.
-    ALTER TABLE public.users NO FORCE ROW LEVEL SECURITY;
-    ALTER TABLE public.users DISABLE ROW LEVEL SECURITY;
+    -- Global identity is protected by a dedicated non-BYPASSRLS authentication
+    -- role. Web requests can read/update only users who belong to the active
+    -- tenant; ruya_auth can resolve identity during login and create accounts.
+    ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
+    ALTER TABLE public.users FORCE ROW LEVEL SECURITY;
     DROP POLICY IF EXISTS users_app_access ON public.users;
+    DROP POLICY IF EXISTS ruya_users_auth_select ON public.users;
+    DROP POLICY IF EXISTS ruya_users_auth_insert ON public.users;
+    DROP POLICY IF EXISTS ruya_users_auth_update ON public.users;
+    DROP POLICY IF EXISTS ruya_users_app_select ON public.users;
+    DROP POLICY IF EXISTS ruya_users_app_update ON public.users;
+
+    CREATE POLICY ruya_users_auth_select ON public.users
+        FOR SELECT TO ruya_auth USING (true);
+    CREATE POLICY ruya_users_auth_insert ON public.users
+        FOR INSERT TO ruya_auth WITH CHECK (true);
+    CREATE POLICY ruya_users_auth_update ON public.users
+        FOR UPDATE TO ruya_auth USING (true) WITH CHECK (true);
+    CREATE POLICY ruya_users_app_select ON public.users
+        FOR SELECT TO ruya_app
+        USING (
+            public.ruya_rls_bypass()
+            OR EXISTS (
+                SELECT 1 FROM public.institution_users iu
+                WHERE iu.user_id = users.user_id
+                  AND iu.institution_id = public.ruya_rls_tenant_id()
+            )
+        );
+    CREATE POLICY ruya_users_app_update ON public.users
+        FOR UPDATE TO ruya_app
+        USING (
+            public.ruya_rls_bypass()
+            OR EXISTS (
+                SELECT 1 FROM public.institution_users iu
+                WHERE iu.user_id = users.user_id
+                  AND iu.institution_id = public.ruya_rls_tenant_id()
+            )
+        )
+        WITH CHECK (
+            public.ruya_rls_bypass()
+            OR EXISTS (
+                SELECT 1 FROM public.institution_users iu
+                WHERE iu.user_id = users.user_id
+                  AND iu.institution_id = public.ruya_rls_tenant_id()
+            )
+        );
     
     -- A parent/student relationship is tenant-visible only if both people
     -- are members of the same institution.
