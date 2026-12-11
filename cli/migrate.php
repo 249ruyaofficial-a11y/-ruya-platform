@@ -81,6 +81,8 @@ if ($status) {
                 ? clr('  ✓ applied  ', 'green')
                 : clr('  ⚠ MODIFIED ', 'yellow'); // الملف تغيّر بعد التطبيق
             echo $mark . "  $name   [{$row['applied_at']}]\n";
+        } elseif (isManualReviewMigration($file)) {
+            echo clr('  ◇ manual review ', 'yellow') . "  $name\n";
         } else {
             echo clr('  ○ pending  ', 'cyan') . "  $name\n";
             $pending++;
@@ -146,6 +148,10 @@ foreach ($pending as $file) {
         err("تم الإيقاف بسبب فشل migration. راجع الخطأ وأعد المحاولة.");
         exit(1);
     }
+}
+
+if ($manualReview) {
+    warn(count($manualReview) . " ملف/ملفات مستثناة صراحةً للمراجعة اليدوية.");
 }
 
 echo "\n";
