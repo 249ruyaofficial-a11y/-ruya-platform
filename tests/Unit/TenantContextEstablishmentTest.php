@@ -24,7 +24,7 @@ class TenantContextEstablishmentTest extends TestCase
     {
         $src = file_get_contents(RUYA_ROOT . '/core/ApiToken.php');
         $this->assertStringContainsString('SELECT institution_id FROM institution_users', $src);
-        $this->assertStringContainsString("$row['institution_id'] = $membership['institution_id'] ?? null;", $src);
+        $this->assertStringContainsString('$row[\'institution_id\'] = $membership[\'institution_id\'] ?? null;', $src);
     }
 
     public function test_api_token_verification_checks_soft_delete(): void
