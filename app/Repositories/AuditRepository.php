@@ -22,7 +22,7 @@ class AuditRepository implements AuditRepositoryInterface
                  old_data, new_data, ip_address, user_agent,
                  institution_id, severity)
              VALUES (?,?,?,?,?::jsonb,?::jsonb,?::inet,?,?,?)",
-            'ississssi',
+            'ississssis',
             $data['user_id'],
             $data['action'],
             $data['entity_type']    ?? null,
@@ -49,9 +49,9 @@ class AuditRepository implements AuditRepositoryInterface
         $types      = '';
         $params     = [];
 
-        $scoped = TenantContext::addScope($conditions, $params, $types, 'institution_id');
+        $scoped = TenantContext::addScope($conditions, $params, $types, 'a.institution_id');
         if (!$scoped && !empty($filters['institution_id'])) {
-            $conditions[] = 'institution_id = ?';
+            $conditions[] = 'a.institution_id = ?';
             $types .= 'i'; $params[] = (int)$filters['institution_id'];
         }
 
@@ -109,7 +109,7 @@ class AuditRepository implements AuditRepositoryInterface
         $f = $this->buildFilterConditions($filters);
 
         return $this->db->count(
-            "SELECT COUNT(*) FROM audit_logs WHERE {$f['where']}",
+            "SELECT COUNT(*) FROM audit_logs a WHERE {$f['where']}",
             $f['types'], ...$f['params']
         );
     }
