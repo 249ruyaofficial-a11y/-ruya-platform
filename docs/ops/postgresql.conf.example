@@ -1,0 +1,17 @@
+# PostgreSQL server configuration (DBA-managed)
+
+These settings are intentionally kept outside application migrations. Apply them
+through the PostgreSQL configuration management process for the target
+environment, then reload PostgreSQL using the approved DBA procedure.
+
+```conf
+# Log statements taking longer than 100 ms.
+log_min_duration_statement = '100ms'
+
+# Do not log every SQL statement (avoid leaking sensitive query parameters).
+log_statement = 'none'
+```
+
+Do not execute `ALTER SYSTEM` from the application migration role. Configuration
+changes require an operator with the appropriate PostgreSQL privileges and
+must be reviewed against the environment's logging and privacy requirements.
