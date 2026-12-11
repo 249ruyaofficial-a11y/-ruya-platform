@@ -294,12 +294,13 @@ class JobQueue
     {
         $db = \Database::getInstance();
         return (bool)$db->query(
-            "INSERT INTO job_queue (job_class, payload, queue, status, run_at, created_at)
-             VALUES (?, ?::jsonb, ?, 'pending', to_timestamp(?), NOW())",
-            'sss' . 'i',
+            "INSERT INTO job_queue (job_class, payload, queue, institution_id, status, run_at, created_at)
+             VALUES (?, ?::jsonb, ?, ?, 'pending', to_timestamp(?), NOW())",
+            'sssii',
             $job['class'],
             json_encode($job['payload'], JSON_UNESCAPED_UNICODE),
             $job['queue'],
+            isset($job['payload']['institution_id']) ? (int)$job['payload']['institution_id'] : null,
             $job['run_at']
         );
     }
