@@ -130,3 +130,16 @@ sessions. It deliberately does not grant SELECT, UPDATE, or DELETE on the
 pending-session table; one-time consumption remains a separate controlled
 operation. The matching application code establishes the auth-user context
 inside the same transaction before inserting the pending session.
+
+
+## Migration 041: actor and staff membership integrity
+
+Migration 041 extends composite foreign keys to the people who create or
+process institutional records. A course instructor, assignment teacher,
+attendance teacher/student, grade teacher, institution staff member,
+announcement author, receipt uploader/verifier, request submitter/processor,
+and quiz-attempt student must reference a membership in the same institution.
+Assignments, attendance, and quiz attempts receive an institution key derived
+from their authoritative course/quiz parent. Constraints are initially
+`NOT VALID`: new writes are protected immediately, while existing mismatches
+are reported for controlled reconciliation before constraint validation.
