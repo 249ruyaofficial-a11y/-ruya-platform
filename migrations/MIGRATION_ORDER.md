@@ -46,7 +46,7 @@ Current sequence:
 - `036_job_queue_tenant_ownership.sql`
 - `037_security_events_append_only.sql` — conditionally revokes UPDATE/DELETE on the optional security event log.
 - `038_postgres_tenant_rls.sql` — enables transaction-context PostgreSQL RLS on institution-owned tables and course child records.
-- `039_relational_integrity_hardening.sql` — adds composite relational constraints, protects quiz detail/report RLS, prevents tenant courses becoming global on institution deletion, and exposes tenant-filtered reporting views over private materialized caches.
+- `039_relational_integrity_hardening.sql` — adds composite relational constraints, tenant-scoped exam reports/answers, user-scoped MFA/API token/password-reset access, private reporting caches, caller-filtered views, and safe institution deletion behavior.
 
 ## Rules
 
