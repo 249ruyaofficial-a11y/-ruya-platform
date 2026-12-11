@@ -446,8 +446,18 @@ class TenantRlsIntegrationTest extends TestCase
         $this->assertFalse(filter_var($privileges['app_can_read'], FILTER_VALIDATE_BOOLEAN));
         $this->assertFalse(filter_var($privileges['app_can_insert'], FILTER_VALIDATE_BOOLEAN));
         $this->assertFalse(filter_var($privileges['auth_can_read'], FILTER_VALIDATE_BOOLEAN));
-        $this->assertTrue(filter_var($privileges['auth_can_insert'], FILTER_VALIDATE_BOOLEAN));
+        $this->assertFalse(filter_var($privileges['auth_can_insert'], FILTER_VALIDATE_BOOLEAN));
         $this->assertTrue(filter_var($privileges['auth_can_use_reset_sequence'], FILTER_VALIDATE_BOOLEAN));
+
+        $_SESSION['user_id'] = 910003;
+        $updated = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'UPDATE users SET mfa_enabled = TRUE WHERE user_id = ?',
+                'i',
+                910003
+            )
+        );
+        $this->assertNotFalse($updated);
 
         $token = bin2hex(random_bytes(32));
         AuthDatabase::createMfaPendingSession(910003, $token, '127.0.0.1');
