@@ -141,7 +141,11 @@ if not raw and tonumber(ARGV[2]) > 0 then
 end
 return next_value
 LUA;
-            return (int)$this->redis->eval($script, [$k, $by, max(0, $ttl)], 1);
+            $nextValue = (int)$this->redis->eval($script, [$k, $by, max(0, $ttl)], 1);
+            // set() also maintains a process-local memory entry. Invalidate it
+            // after the atomic Redis update so the next get() reads the new value.
+            unset($this->memory[$k]);
+            return $nextValue;
         }
 
         $current = (int)$this->get($key, 0);
