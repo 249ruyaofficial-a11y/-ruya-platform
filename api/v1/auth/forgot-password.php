@@ -21,7 +21,7 @@ if ($rl['locked']) {
 }
 
 $db   = Database::getInstance();
-$user = $db->fetchOne(
+$user = \\Ruya\\Core\\AuthDatabase::fetchOne(
     "SELECT user_id, username, email FROM users
      WHERE email=? AND is_active=TRUE AND deleted_at IS NULL LIMIT 1",
     's', $email
