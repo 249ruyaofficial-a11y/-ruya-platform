@@ -52,7 +52,7 @@ class ApiToken {
         // المؤسسة الفعلية، مما يجعل TenantContext::id() يعامل الجميع
         // كـ Owner/Admin غير مقيّد. وu.deleted_at كان يُقرأ لاحقاً دون أن
         // يُختار في SELECT، فمستخدم محذوف حذفاً ناعماً كان يستمر بالمصادقة.
-        $row = $db->fetchOne(
+        $row = AuthDatabase::fetchOne(
             "SELECT t.*, u.user_id, u.username, u.email, u.role_id, u.is_active, u.deleted_at,
              r.role_name
              FROM api_tokens t
