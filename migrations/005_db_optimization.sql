@@ -67,7 +67,7 @@ CREATE INDEX IF NOT EXISTS idx_notif_user_read  ON notifications (user_id, is_re
 CREATE INDEX IF NOT EXISTS idx_notif_created_at ON notifications (created_at);
 
 -- announcements
-CREATE INDEX IF NOT EXISTS idx_ann_pinned      ON announcements (is_pinned, created_at);
+CREATE INDEX IF NOT EXISTS idx_ann_pinned      ON announcements (is_pinned, post_date);
 CREATE INDEX IF NOT EXISTS idx_ann_institution ON announcements (institution_id);
 
 -- payment_receipts
