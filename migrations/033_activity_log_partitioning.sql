@@ -97,14 +97,14 @@ SELECT setval(
 REVOKE DELETE ON activity_log FROM ruya_app;
 REVOKE UPDATE ON activity_log FROM ruya_app;
 
-CREATE INDEX idx_al_user_time    ON activity_log (user_id, created_at DESC);
-CREATE INDEX idx_al_action_time  ON activity_log (action, created_at DESC);
-CREATE INDEX idx_al_entity       ON activity_log (entity_type, entity_id, created_at DESC);
-CREATE INDEX idx_al_institution  ON activity_log (institution_id, created_at DESC)
+CREATE INDEX idx_al_user_time_partitioned    ON activity_log (user_id, created_at DESC);
+CREATE INDEX idx_al_action_time_partitioned  ON activity_log (action, created_at DESC);
+CREATE INDEX idx_al_entity_partitioned       ON activity_log (entity_type, entity_id, created_at DESC);
+CREATE INDEX idx_al_institution_partitioned  ON activity_log (institution_id, created_at DESC)
     WHERE institution_id IS NOT NULL;
-CREATE INDEX idx_al_ip           ON activity_log (ip_address, created_at DESC)
+CREATE INDEX idx_al_ip_partitioned           ON activity_log (ip_address, created_at DESC)
     WHERE ip_address IS NOT NULL;
-CREATE INDEX idx_al_extra_gin    ON activity_log USING GIN (extra_data)
+CREATE INDEX idx_al_extra_gin_partitioned    ON activity_log USING GIN (extra_data)
     WHERE extra_data != '{}';
 
 CREATE OR REPLACE FUNCTION cleanup_activity_logs()
