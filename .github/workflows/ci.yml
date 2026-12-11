@@ -132,6 +132,39 @@ jobs:
           DB_PASS: ci_migrate_password_only
           DB_SSLMODE: disable
         run: php cli/migrate.php
+      - name: Provision two-tenant RLS integration fixtures
+        env:
+          PGPASSWORD: ci_migrate_password_only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U ruya_migrate -d ruya_test -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO institutions (institution_id, name)
+          VALUES (910001, 'RLS Tenant A'), (910002, 'RLS Tenant B')
+          ON CONFLICT (institution_id) DO NOTHING;
+
+          INSERT INTO institution_users (institution_id, user_id, role_in_inst)
+          VALUES (910001, 1, 'admin'), (910002, 1, 'admin')
+          ON CONFLICT (institution_id, user_id) DO NOTHING;
+
+          INSERT INTO courses (course_id, institution_id, instructor_id, title, access_type)
+          VALUES
+            (920001, 910001, 1, 'Tenant A course', 'institution'),
+            (920002, 910002, 1, 'Tenant B course', 'institution')
+          ON CONFLICT (course_id) DO NOTHING;
+
+          INSERT INTO course_sections (section_id, course_id, title)
+          VALUES
+            (930001, 920001, 'Tenant A section'),
+            (930002, 920002, 'Tenant B section')
+          ON CONFLICT (section_id) DO NOTHING;
+
+          SELECT setval(pg_get_serial_sequence('institutions', 'institution_id'),
+                        GREATEST((SELECT MAX(institution_id) FROM institutions), 1));
+          SELECT setval(pg_get_serial_sequence('courses', 'course_id'),
+                        GREATEST((SELECT MAX(course_id) FROM courses), 1));
+          SELECT setval(pg_get_serial_sequence('course_sections', 'section_id'),
+                        GREATEST((SELECT MAX(section_id) FROM course_sections), 1));
+          SQL
       - name: Verify security event append-only privileges
         env:
           PGPASSWORD: ci_postgres_admin_password
