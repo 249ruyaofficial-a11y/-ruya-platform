@@ -143,3 +143,11 @@ Assignments, attendance, and quiz attempts receive an institution key derived
 from their authoritative course/quiz parent. Constraints are initially
 `NOT VALID`: new writes are protected immediately, while existing mismatches
 are reported for controlled reconciliation before constraint validation.
+
+
+Migration 041 also preserves the public-catalogue learning path: tenant members
+can read quizzes for institution-neutral public courses and create their own
+quiz attempts, lesson progress, assignment submissions, certificates, and
+answer details only when their student membership belongs to the active
+institution. This avoids treating public course content as tenant-owned while
+keeping each learner's activity scoped to a real institutional membership.
