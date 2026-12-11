@@ -51,19 +51,28 @@ class ProcessRunnerTest extends TestCase
 
     public function testRunTimesOut(): void
     {
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches('/انتهت مهلة/');
+        if (!function_exists('posix_mkfifo')) {
+            $this->markTestSkipped('POSIX FIFO support is required for the process timeout integration test');
+        }
 
-        // tar على directory كبير جداً مع timeout صغير جداً
-        // نستخدم pgrep مع sleep سيتجاوز timeout=1
-        ProcessRunner::run('pgrep', ['-x', 'nonexistentprocessname12345'],
-            [], 1 /* ثانية واحدة — سريع */, 'test_timeout');
-        // لن يصل هنا — هذا المثال لن يستغرق وقتاً طويلاً
-        // نُصحح الاختبار: نصنع timeout مصطنع بـ mock
+        $fifo = tempnam(sys_get_temp_dir(), 'ruya-timeout-');
+        $this->assertIsString($fifo);
+        unlink($fifo);
 
-        // ملاحظة: اختبار timeout حقيقي يحتاج mock لـ proc_open
-        // في البيئة الحقيقية استخدم: PHPUnit MockBuilder
-        $this->markTestIncomplete('Timeout test requires mock for proc_open');
+        try {
+            $this->assertTrue(posix_mkfifo($fifo, 0600), 'Unable to create timeout FIFO');
+
+            // gzip blocks opening/reading this FIFO until a writer connects.
+            // No shell or extra executable is involved; ProcessRunner must
+            // terminate the allowed gzip process at the one-second deadline.
+            $this->expectException(\\RuntimeException::class);
+            $this->expectExceptionMessageMatches('/انتهت مهلة/');
+            ProcessRunner::run('gzip', ['-c', $fifo], [], 1, 'test_timeout');
+        } finally {
+            if (file_exists($fifo) || is_link($fifo)) {
+                unlink($fifo);
+            }
+        }
     }
 
     // ── Invalid Command ──────────────────────────────
