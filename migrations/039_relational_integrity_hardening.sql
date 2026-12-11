@@ -710,7 +710,7 @@ SELECT 'self_parent_student_link', COUNT(*)::BIGINT
   FROM public.parent_student p
  WHERE p.parent_id = p.student_id;
 
-REVOKE ALL ON TABLE public.v_ruya_integrity_findings FROM PUBLIC;
+REVOKE ALL ON TABLE public.v_ruya_integrity_findings FROM PUBLIC, ruya_app, ruya_readonly;
 GRANT SELECT ON TABLE public.v_ruya_integrity_findings TO ruya_migrate;
 
 COMMENT ON VIEW public.v_ruya_integrity_findings IS
