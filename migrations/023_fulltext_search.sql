@@ -37,7 +37,7 @@ BEGIN
     NEW.search_vector := to_tsvector('arabic',
         coalesce(NEW.title, '') || ' ' ||
         coalesce(NEW.description, '') || ' ' ||
-        coalesce(NEW.subject, '')
+        coalesce(NEW.category, '')
     );
     RETURN NEW;
 END;
