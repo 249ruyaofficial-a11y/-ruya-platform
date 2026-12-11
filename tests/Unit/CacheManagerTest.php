@@ -72,9 +72,10 @@ class CacheManagerTest extends TestCase
         $key = 'counter_' . uniqid();
         $this->cache->set($key, 0, 60);
         $v1 = $this->cache->increment($key, 1, 60);
-        $v2 = $this->cache->increment($key, 1, 60);
         $this->assertSame(1, $v1);
-        $this->assertSame(1, $this->cache->get($key), 'get() must observe the incremented value');
+        $this->assertSame(1, $this->cache->get($key), 'get() must observe the first increment');
+
+        $v2 = $this->cache->increment($key, 1, 60);
         $this->assertSame(2, $v2);
         $this->assertSame(2, $this->cache->get($key), 'the local memory layer must not return a stale counter');
     }
