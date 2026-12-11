@@ -128,10 +128,12 @@ SELECT
          THEN ROUND(n_dead_tup::numeric / n_live_tup * 100, 1)
          ELSE 0
     END                                                                 AS dead_pct
-FROM pg_stat_user_tables
-JOIN pg_tables USING (schemaname, tablename)
-WHERE schemaname = 'public'
-ORDER BY pg_total_relation_size(schemaname||'.'||tablename) DESC;
+FROM pg_stat_user_tables AS stats
+JOIN pg_tables AS tbl
+  ON tbl.schemaname = stats.schemaname
+ AND tbl.tablename = stats.relname
+WHERE stats.schemaname = 'public'
+ORDER BY pg_total_relation_size(stats.schemaname||'.'||stats.relname) DESC;
 
 -- ══════════════════════════════════════════════════
 -- 8. Slow query log — تفعيل في postgresql.conf
