@@ -146,7 +146,7 @@ CREATE INDEX IF NOT EXISTS idx_users_active_role
 
 -- الطلبات المعلقة (للوحة الإدارة)
 CREATE INDEX IF NOT EXISTS idx_receipts_pending_inst
-    ON payment_receipts (institution_id, created_at DESC)
+    ON payment_receipts (institution_id, uploaded_at DESC)
     WHERE status = 'pending';
 
 CREATE INDEX IF NOT EXISTS idx_requests_pending_inst
