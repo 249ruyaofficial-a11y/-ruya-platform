@@ -15,7 +15,7 @@ define('RUYA_ROOT', dirname(__DIR__));
 require_once RUYA_ROOT . '/bootstrap.php';
 
 // Backups are privileged system operations across all institutions.
-\Ruya\\Tenant\\TenantContext::bypass();
+\Ruya\Tenant\TenantContext::bypass();
 
 use Ruya\App\Services\BackupService;
 use Ruya\App\Services\RestoreService;
