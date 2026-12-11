@@ -45,6 +45,7 @@ class AuditRepositoryTest extends TestCase
     {
         $_SESSION['user_id']        = 1;
         $_SESSION['user_id']        = 1;
+        $_SESSION['user_id']        = 1;
         $_SESSION['role_id']        = ROLE_OWNER;
         $_SESSION['institution_id'] = 0;
         $result = $this->build(['institution_id' => 42]);
@@ -70,6 +71,7 @@ class AuditRepositoryTest extends TestCase
 
     public function test_query_and_count_use_identical_filter_logic(): void
     {
+        $_SESSION['user_id']        = 101;
         $_SESSION['role_id']        = ROLE_INSTITUTION;
         $_SESSION['institution_id'] = 7;
         $result = $this->build(['entity_id' => 5, 'from' => '2026-01-01', 'to' => '2026-02-01']);
