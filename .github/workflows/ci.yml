@@ -18,7 +18,7 @@ jobs:
     name: PHP syntax and configuration
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
@@ -68,7 +68,7 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
@@ -97,6 +97,27 @@ jobs:
             -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
           PGPASSWORD=ci_migrate_password_only psql -h 127.0.0.1 -U ruya_migrate -d ruya_test \
             -v ON_ERROR_STOP=1 -f ruya_v3.sql
+      # Exercise the optional security_events table case: the historical 007b
+      # proposal is manual-review-only, so create its PostgreSQL schema fixture
+      # as the migration owner before privilege migrations run.
+      - name: Provision optional security event table for privilege regression test
+        env:
+          PGPASSWORD: ci_migrate_password_only
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U ruya_migrate -d ruya_test -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE TABLE public.security_events (
+              event_id BIGSERIAL PRIMARY KEY,
+              event_type VARCHAR(50) NOT NULL,
+              severity TEXT NOT NULL DEFAULT 'medium',
+              user_id INT REFERENCES users(user_id) ON DELETE SET NULL,
+              ip_address VARCHAR(50) NOT NULL,
+              user_agent VARCHAR(500),
+              endpoint VARCHAR(255),
+              details JSONB,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+          );
+          SQL
       - name: Resolve and install dependencies
         run: composer update --no-interaction --prefer-dist --no-progress
       - name: Audit resolved dependencies
@@ -111,6 +132,25 @@ jobs:
           DB_PASS: ci_migrate_password_only
           DB_SSLMODE: disable
         run: php cli/migrate.php
+      - name: Verify security event append-only privileges
+        env:
+          PGPASSWORD: ci_postgres_admin_password
+        run: |
+          set -euo pipefail
+          psql -h 127.0.0.1 -U postgres -d ruya_test -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          BEGIN
+              IF NOT has_table_privilege('ruya_app', 'public.security_events', 'SELECT')
+                 OR NOT has_table_privilege('ruya_app', 'public.security_events', 'INSERT') THEN
+                  RAISE EXCEPTION 'ruya_app must retain SELECT and INSERT on security_events';
+              END IF;
+              IF has_table_privilege('ruya_app', 'public.security_events', 'UPDATE')
+                 OR has_table_privilege('ruya_app', 'public.security_events', 'DELETE') THEN
+                  RAISE EXCEPTION 'ruya_app must not UPDATE or DELETE security_events';
+              END IF;
+          END;
+          $;
+          SQL
       - name: Discover unit tests
         env:
           APP_ENV: testing
