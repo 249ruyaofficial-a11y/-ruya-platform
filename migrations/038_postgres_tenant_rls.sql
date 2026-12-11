@@ -22,12 +22,17 @@ RETURNS BOOLEAN
 LANGUAGE SQL
 STABLE
 PARALLEL SAFE
-AS $$
+AS $
     SELECT current_user = 'ruya_migrate'
         OR current_setting('ruya.tenant_bypass', true) = 'on'
-$$;
+$;
 
-DO $$
+REVOKE ALL ON FUNCTION public.ruya_rls_tenant_id() FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.ruya_rls_bypass() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.ruya_rls_tenant_id() TO ruya_app, ruya_readonly, ruya_migrate;
+GRANT EXECUTE ON FUNCTION public.ruya_rls_bypass() TO ruya_app, ruya_readonly, ruya_migrate;
+
+DO $
 DECLARE
     item RECORD;
 BEGIN
