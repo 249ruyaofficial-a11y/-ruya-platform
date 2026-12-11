@@ -54,9 +54,7 @@ class ApiToken {
         // يُختار في SELECT، فمستخدم محذوف حذفاً ناعماً كان يستمر بالمصادقة.
         $row = $db->fetchOne(
             "SELECT t.*, u.user_id, u.username, u.email, u.role_id, u.is_active, u.deleted_at,
-             r.role_name,
-             (SELECT institution_id FROM institution_users
-              WHERE user_id = u.user_id LIMIT 1) AS institution_id
+             r.role_name
              FROM api_tokens t
              JOIN users u ON t.user_id=u.user_id
              JOIN roles r ON u.role_id=r.role_id
@@ -69,6 +67,19 @@ class ApiToken {
         );
 
         if (!$row) return null;
+
+        // The token hash and active account are verified before establishing
+        // the user identity used to read that user's institution memberships.
+        $_SESSION['user_id'] = (int)$row['user_id'];
+        $row['institution_id'] = null;
+        if (in_array((int)$row['role_id'], [ROLE_INSTITUTION, ROLE_TEACHER, ROLE_STUDENT, ROLE_PARENT], true)) {
+            $membership = $db->fetchOne(
+                "SELECT institution_id FROM institution_users
+                 WHERE user_id=? ORDER BY joined_at ASC LIMIT 1",
+                'i', (int)$row['user_id']
+            );
+            $row['institution_id'] = $membership['institution_id'] ?? null;
+        }
 
         // تحديث last_used + last_used_ip + deleted_at check
         $ip = filter_var(
