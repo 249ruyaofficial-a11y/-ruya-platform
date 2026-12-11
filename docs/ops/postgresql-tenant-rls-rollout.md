@@ -119,3 +119,14 @@ user for normal application operations.
 The application database connection supplies `ruya.tenant_id`, `ruya.user_id`, and the explicit system-bypass flag as transaction-local PostgreSQL settings. This prevents accidental cross-tenant access caused by missing query filters and ensures context is reset at transaction end. It does not make arbitrary SQL execution safe: a successful SQL injection running as the application role could set custom PostgreSQL settings. Parameterized queries, least-privilege roles, and input validation remain mandatory.
 
 The global `users` identity table is RLS-protected too: `ruya_app` sees/updates users only through the active institution membership; the non-BYPASSRLS `ruya_auth` role has narrowly granted identity access. Global operational `process_audit_log` remains outside tenant RLS by design.
+
+
+## Migration 040: authentication privilege correction
+
+Migration 040 is a forward-only permission correction for the dedicated
+authentication role. It grants only the password-reset sequence privileges
+needed by the identity reset flow and INSERT-only access to create pending MFA
+sessions. It deliberately does not grant SELECT, UPDATE, or DELETE on the
+pending-session table; one-time consumption remains a separate controlled
+operation. The matching application code establishes the auth-user context
+inside the same transaction before inserting the pending session.
