@@ -20,7 +20,6 @@ if ($rl['locked']) {
     ApiResponse::ok(null, 'إذا كان البريد مسجلاً، ستصلك رسالة إعادة تعيين.');
 }
 
-$db   = Database::getInstance();
 $user = \Ruya\Core\AuthDatabase::fetchOne(
     "SELECT user_id, username, email FROM users
      WHERE email=? AND is_active=TRUE AND deleted_at IS NULL LIMIT 1",
@@ -35,12 +34,10 @@ if ($user) {
 
     // Store hashed token in DB
     $tokenHash = hash('sha256', $token);
-    $db->query(
-        "INSERT INTO password_resets (user_id, token_hash, expires_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT (user_id) DO UPDATE
-         SET token_hash=EXCLUDED.token_hash, expires_at=EXCLUDED.expires_at, created_at=NOW()",
-        'iss', $user['user_id'], $tokenHash, $expiresAt
+    \Ruya\Core\AuthDatabase::storePasswordReset(
+        (int)$user['user_id'],
+        $tokenHash,
+        $expiresAt
     );
 
     $resetUrl = (defined('APP_URL') ? APP_URL : '') . '/reset-password.php?token=' . $token;
