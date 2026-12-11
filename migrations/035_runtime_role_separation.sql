@@ -43,5 +43,7 @@ REVOKE CREATE ON SCHEMA public FROM ruya_app;
 
 REVOKE DELETE, UPDATE ON activity_log FROM ruya_app;
 REVOKE DELETE, UPDATE ON audit_logs FROM ruya_app;
+-- activity_log_legacy is the preserved pre-partitioning archive: app may read it, never mutate it.
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON activity_log_legacy FROM ruya_app;
 
 SELECT 'Migration 035 complete: runtime DML separated from DDL' AS status;
