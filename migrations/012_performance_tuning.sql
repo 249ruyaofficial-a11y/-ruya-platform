@@ -172,10 +172,10 @@ ORDER BY pg_total_relation_size(stats.schemaname||'.'||stats.relname) DESC;
 CREATE OR REPLACE VIEW v_unused_indexes AS
 SELECT
     schemaname,
-    tablename,
-    indexname,
+    relname AS tablename,
+    indexrelname AS indexname,
     pg_size_pretty(pg_relation_size(indexrelid)) AS index_size,
-    idx_scan                                      AS times_used,
+    idx_scan AS times_used,
     idx_tup_read,
     idx_tup_fetch
 FROM pg_stat_user_indexes
