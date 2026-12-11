@@ -237,9 +237,12 @@ COMMENT ON TABLE courses IS
 -- ═══════════════════════════════════════════════════
 -- 6. Slow query logging threshold
 -- ═══════════════════════════════════════════════════
-ALTER SYSTEM SET log_min_duration_statement = '100ms';  -- log queries > 100ms
-ALTER SYSTEM SET log_statement = 'none';  -- don't log all statements in prod
-SELECT pg_reload_conf();
+-- Server-wide settings do not belong in an application migration:
+-- ALTER SYSTEM requires elevated privileges and writes postgresql.auto.conf.
+-- Configure these in the DBA-managed postgresql.conf instead; see
+-- docs/ops/postgresql.conf.example.
+-- log_min_duration_statement = '100ms'
+-- log_statement = 'none'
 
 -- ═══════════════════════════════════════════════════
 -- 7. Parallel query hints (PostgreSQL 14+)
