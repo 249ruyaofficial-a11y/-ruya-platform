@@ -228,4 +228,128 @@ class TenantRlsIntegrationTest extends TestCase
 
         $this->assertSame(['Tenant A section'], array_column($tenantA, 'title'));
     }
+
+    public function test_quiz_answer_details_and_reports_are_isolated_between_tenants(): void
+    {
+        $tenantA = TenantContext::as(910001, fn() => [
+            'details' => $this->db->fetchAll(
+                'SELECT detail_id FROM quiz_answer_details WHERE detail_id IN (?, ?) ORDER BY detail_id',
+                'ii', 980001, 980002
+            ),
+            'reports' => $this->db->fetchAll(
+                'SELECT report_id FROM quiz_reports WHERE report_id IN (?, ?) ORDER BY report_id',
+                'ii', 990001, 990002
+            ),
+        ]);
+        $tenantB = TenantContext::as(910002, fn() => [
+            'details' => $this->db->fetchAll(
+                'SELECT detail_id FROM quiz_answer_details WHERE detail_id IN (?, ?) ORDER BY detail_id',
+                'ii', 980001, 980002
+            ),
+            'reports' => $this->db->fetchAll(
+                'SELECT report_id FROM quiz_reports WHERE report_id IN (?, ?) ORDER BY report_id',
+                'ii', 990001, 990002
+            ),
+        ]);
+
+        $this->assertSame([980001], array_map('intval', array_column($tenantA['details'], 'detail_id')));
+        $this->assertSame([990001], array_map('intval', array_column($tenantA['reports'], 'report_id')));
+        $this->assertSame([980002], array_map('intval', array_column($tenantB['details'], 'detail_id')));
+        $this->assertSame([990002], array_map('intval', array_column($tenantB['reports'], 'report_id')));
+    }
+
+    public function test_answer_detail_cannot_pair_attempt_with_another_quiz_question(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO quiz_answer_details (attempt_id, question_id, student_answer) VALUES (?, ?, ?)',
+                'iis', 970001, 960002, 'cross-quiz answer'
+            )
+        );
+
+        $this->assertFalse($result, 'Composite quiz foreign keys must reject cross-quiz answer references');
+    }
+
+    public function test_lesson_cannot_attach_to_a_section_from_another_course(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO lessons (course_id, section_id, title) VALUES (?, ?, ?)',
+                'iis', 920001, 930002, 'cross-course section reference'
+            )
+        );
+
+        $this->assertFalse($result, 'A section must belong to the same course as its lesson');
+    }
+
+    public function test_enrollment_cannot_claim_another_students_institution(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query(
+                'INSERT INTO enrollments (student_id, course_id, institution_id) VALUES (?, ?, ?)',
+                'iii', 910004, 920001, 910001
+            )
+        );
+
+        $this->assertFalse($result, 'Enrollment institution must match an existing student membership');
+    }
+
+    public function test_institution_delete_cannot_turn_its_courses_into_global_courses(): void
+    {
+        $result = TenantContext::as(910001, fn() =>
+            $this->db->query('DELETE FROM institutions WHERE institution_id=?', 'i', 910001)
+        );
+
+        $this->assertFalse($result, 'Institution deletion must be restricted while institution-owned courses exist');
+
+        $course = TenantContext::as(910001, fn() =>
+            $this->db->fetchOne('SELECT institution_id FROM courses WHERE course_id=?', 'i', 920001)
+        );
+        $this->assertSame(910001, (int)$course['institution_id']);
+    }
+
+    public function test_reporting_views_apply_tenant_filter_and_hide_private_cache_tables(): void
+    {
+        $tenantA = TenantContext::as(910001, fn() => [
+            'institutions' => $this->db->fetchAll(
+                'SELECT institution_id FROM mv_institution_stats WHERE institution_id IN (?, ?) ORDER BY institution_id',
+                'ii', 910001, 910002
+            ),
+            'progress' => $this->db->fetchAll(
+                'SELECT student_id FROM mv_student_progress WHERE student_id IN (?, ?) ORDER BY student_id',
+                'ii', 910003, 910004
+            ),
+            'attendance' => $this->db->fetchAll(
+                'SELECT student_id FROM mv_attendance_summary WHERE student_id IN (?, ?) ORDER BY student_id',
+                'ii', 910003, 910004
+            ),
+            'quiz_performance' => $this->db->fetchAll(
+                'SELECT quiz_id FROM mv_quiz_performance WHERE quiz_id IN (?, ?) ORDER BY quiz_id',
+                'ii', 950001, 950002
+            ),
+        ]);
+
+        $this->assertSame([910001], array_map('intval', array_column($tenantA['institutions'], 'institution_id')));
+        $this->assertSame([910003], array_map('intval', array_column($tenantA['progress'], 'student_id')));
+        $this->assertSame([910003], array_map('intval', array_column($tenantA['attendance'], 'student_id')));
+        $this->assertSame([950001], array_map('intval', array_column($tenantA['quiz_performance'], 'quiz_id')));
+
+        $cachePrivilege = $this->db->fetchOne(
+            "SELECT has_table_privilege(current_user, 'public.mv_institution_stats_cache', 'SELECT') AS can_read"
+        );
+        $this->assertFalse(filter_var($cachePrivilege['can_read'], FILTER_VALIDATE_BOOLEAN));
+    }
+
+    public function test_regular_student_view_uses_callers_user_rls_policy(): void
+    {
+        $rows = TenantContext::as(910001, fn() =>
+            $this->db->fetchAll(
+                'SELECT student_id FROM v_students WHERE student_id IN (?, ?) ORDER BY student_id',
+                'ii', 910003, 910004
+            )
+        );
+
+        $this->assertSame([910003], array_map('intval', array_column($rows, 'student_id')));
+    }
+
 }
