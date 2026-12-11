@@ -5,6 +5,7 @@
 require_once __DIR__ . '/BaseModel.php';
 
 use Ruya\Tenant\TenantContext;
+use Ruya\Core\AuthDatabase;
 
 class UserModel extends BaseModel {
     protected string $table = 'users';
@@ -145,7 +146,7 @@ class UserModel extends BaseModel {
         $tenantId = TenantContext::id();
         $roleId = (int)($data['role_id'] ?? ROLE_STUDENT);
         if ($tenantId !== null && in_array($roleId, [ROLE_OWNER, ROLE_ADMIN], true)) {
-            throw new \\RuntimeException('Tenant administrators cannot create platform-level accounts');
+            throw new \RuntimeException('Tenant administrators cannot create platform-level accounts');
         }
 
         $roleInInstitution = $tenantId === null ? null : match ($roleId) {
