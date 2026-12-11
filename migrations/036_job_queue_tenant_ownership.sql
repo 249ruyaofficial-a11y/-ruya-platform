@@ -32,7 +32,18 @@ UPDATE job_queue
 SET institution_id = (payload->>'institution_id')::INT
 WHERE institution_id IS NULL
   AND payload ? 'institution_id'
-  AND (payload->>'institution_id') ~ '^[1-9][0-9]*$';
+  AND (payload->>'institution_id') ~ '^[1-9][0-9]*
+
+CREATE INDEX IF NOT EXISTS idx_job_queue_tenant_status_run
+    ON job_queue (institution_id, status, run_at)
+    WHERE institution_id IS NOT NULL
+      AND status IN ('pending', 'processing');
+
+SELECT 'Migration 036 complete: queue schema aligned with tenant-aware JobQueue' AS status;
+
+  -- Bound the cast to PostgreSQL INT before converting; arbitrary JSON
+  -- payloads must not be able to abort the migration with integer overflow.
+  AND (payload->>'institution_id')::NUMERIC <= 2147483647;
 
 CREATE INDEX IF NOT EXISTS idx_job_queue_tenant_status_run
     ON job_queue (institution_id, status, run_at)
