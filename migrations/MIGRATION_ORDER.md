@@ -44,6 +44,7 @@ Current sequence:
 - `034_teacher_notes_tenant_scope.sql`
 - `035_runtime_role_separation.sql`
 - `036_job_queue_tenant_ownership.sql`
+- `037_security_events_append_only.sql` — conditionally revokes UPDATE/DELETE on the optional security event log.
 
 ## Rules
 
