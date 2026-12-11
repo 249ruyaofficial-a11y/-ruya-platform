@@ -876,9 +876,9 @@ REVOKE ALL ON TABLE public.user_mfa_backup_codes FROM ruya_readonly;
 GRANT SELECT ON TABLE public.user_mfa_backup_codes TO ruya_auth;
 GRANT UPDATE (used_at) ON TABLE public.user_mfa_backup_codes TO ruya_auth;
 
--- Pending MFA tokens are opaque one-time credentials. ruya_app cannot
--- read or consume the table directly; ruya_auth can insert only for the
--- auth user context, then consume through the narrowly-scoped function.
+-- Pending MFA tokens are opaque one-time credentials. Neither application
+-- role receives direct table access; ruya_auth gets only the constrained
+-- create/consume functions below, and migration maintenance remains explicit.
 ALTER TABLE public.mfa_pending_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.mfa_pending_sessions FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS ruya_mfa_pending_auth_insert ON public.mfa_pending_sessions;
@@ -886,11 +886,6 @@ DROP POLICY IF EXISTS ruya_mfa_pending_migration ON public.mfa_pending_sessions;
 CREATE POLICY ruya_mfa_pending_migration
     ON public.mfa_pending_sessions FOR ALL TO ruya_migrate
     USING (true) WITH CHECK (true);
-CREATE POLICY ruya_mfa_pending_auth_insert
-    ON public.mfa_pending_sessions FOR INSERT TO ruya_auth
-    WITH CHECK (
-        user_id = NULLIF(current_setting('ruya.auth_user_id', true), '')::INTEGER
-    );
 REVOKE ALL ON TABLE public.mfa_pending_sessions FROM PUBLIC, ruya_app, ruya_readonly, ruya_auth;
 
 CREATE OR REPLACE FUNCTION public.ruya_create_mfa_pending_session(
