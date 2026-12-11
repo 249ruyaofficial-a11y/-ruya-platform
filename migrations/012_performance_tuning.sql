@@ -114,20 +114,20 @@ GROUP BY state;
 -- ══════════════════════════════════════════════════
 CREATE OR REPLACE VIEW v_table_sizes AS
 SELECT
-    schemaname,
-    tablename,
-    pg_size_pretty(pg_total_relation_size(schemaname||'.'||tablename)) AS total_size,
-    pg_size_pretty(pg_relation_size(schemaname||'.'||tablename))       AS table_size,
+    stats.schemaname,
+    stats.relname AS tablename,
+    pg_size_pretty(pg_total_relation_size(stats.schemaname||'.'||stats.relname)) AS total_size,
+    pg_size_pretty(pg_relation_size(stats.schemaname||'.'||stats.relname)) AS table_size,
     pg_size_pretty(
-        pg_total_relation_size(schemaname||'.'||tablename) -
-        pg_relation_size(schemaname||'.'||tablename)
-    )                                                                   AS index_size,
-    n_dead_tup,
-    n_live_tup,
-    CASE WHEN n_live_tup > 0
-         THEN ROUND(n_dead_tup::numeric / n_live_tup * 100, 1)
+        pg_total_relation_size(stats.schemaname||'.'||stats.relname) -
+        pg_relation_size(stats.schemaname||'.'||stats.relname)
+    ) AS index_size,
+    stats.n_dead_tup,
+    stats.n_live_tup,
+    CASE WHEN stats.n_live_tup > 0
+         THEN ROUND(stats.n_dead_tup::numeric / stats.n_live_tup * 100, 1)
          ELSE 0
-    END                                                                 AS dead_pct
+    END AS dead_pct
 FROM pg_stat_user_tables AS stats
 JOIN pg_tables AS tbl
   ON tbl.schemaname = stats.schemaname
