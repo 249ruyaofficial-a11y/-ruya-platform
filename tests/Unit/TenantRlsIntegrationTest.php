@@ -64,6 +64,39 @@ class TenantRlsIntegrationTest extends TestCase
         ));
     }
 
+    public function test_users_are_visible_only_to_their_tenant_via_app_role(): void
+    {
+        $tenantA = TenantContext::as(910001, fn() =>
+            $this->db->fetchAll(
+                'SELECT user_id FROM users WHERE user_id IN (?, ?) ORDER BY user_id',
+                'ii', 910003, 910004
+            )
+        );
+
+        $this->assertSame([910003], array_map('intval', array_column($tenantA, 'user_id')));
+
+        $authLookup = AuthDatabase::fetchOne(
+            'SELECT COUNT(*) AS total FROM users WHERE user_id IN (?, ?)',
+            'ii', 910003, 910004
+        );
+        $this->assertSame(2, (int)$authLookup['total']);
+    }
+
+    public function test_identity_role_creates_user_and_first_membership_atomically(): void
+    {
+        $userId = TenantContext::as(910001, fn() => AuthDatabase::createUser([
+            'username' => 'rls-created-user',
+            'email' => 'rls-created-user@example.test',
+            'password' => password_hash('RlsTestPass123!', PASSWORD_DEFAULT),
+            'role_id' => 6,
+        ], 910001, 'student'));
+
+        $visible = TenantContext::as(910001, fn() =>
+            $this->db->fetchOne('SELECT user_id FROM users WHERE user_id=?', 'i', $userId)
+        );
+        $this->assertSame($userId, (int)$visible['user_id']);
+    }
+
     public function test_cross_tenant_insert_is_rejected_by_postgresql(): void
     {
         $result = TenantContext::as(910001, fn() =>
