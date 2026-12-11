@@ -20,7 +20,8 @@ CREATE TABLE activity_log (
     action          VARCHAR(255) NOT NULL,
     entity_type     VARCHAR(100),
     entity_id       INT,
-    ip_address      INET,
+    -- Keep the baseline VARCHAR(50) type to preserve historical values and app compatibility.
+    ip_address      VARCHAR(50),
     user_agent      TEXT,
     session_id      VARCHAR(128),
     method          VARCHAR(10),
