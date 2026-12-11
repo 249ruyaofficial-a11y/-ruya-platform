@@ -7,6 +7,9 @@
 define('RUYA_CLI', true);
 require_once dirname(__DIR__) . '/bootstrap.php';
 
+// Trusted maintenance/queue commands operate across institutions explicitly.
+\\Ruya\\Tenant\\TenantContext::bypass();
+
 $command = $argv[1] ?? 'help';
 
 switch ($command) {
