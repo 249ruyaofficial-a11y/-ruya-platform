@@ -154,17 +154,17 @@ final class AuthDatabase
             throw new \\InvalidArgumentException('Invalid MFA pending session input');
         }
 
-        $row = self::fetchOne(
-            'SELECT public.ruya_create_mfa_pending_session(?, ?, ?::inet) AS created',
-            'iss',
-            $userId,
-            $token,
-            $ipAddress
-        );
-
-        if (!$row || !filter_var($row['created'], FILTER_VALIDATE_BOOLEAN)) {
-            throw new \\RuntimeException('Could not create an MFA pending session');
-        }
+        self::withAuthUserContext($userId, static function (\\PDO $pdo) use ($userId, $token, $ipAddress): void {
+            $stmt = $pdo->prepare(
+                'INSERT INTO public.mfa_pending_sessions (session_token, user_id, ip_address)
+                 VALUES (?, ?, ?::inet)
+                 ON CONFLICT (session_token) DO NOTHING'
+            );
+            $stmt->execute([$token, $userId, $ipAddress]);
+            if ($stmt->rowCount() !== 1) {
+                throw new \\RuntimeException('Could not create an MFA pending session');
+            }
+        });
     }
 
 
