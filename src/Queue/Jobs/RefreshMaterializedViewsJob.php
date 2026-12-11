@@ -2,46 +2,34 @@
 namespace Ruya\Queue\Jobs;
 
 /**
- * RefreshMaterializedViewsJob — بديل الـ trigger المباشر
- * يُشغَّل من cron كل 5 دقائق بدلاً من trigger على كل INSERT
+ * RefreshMaterializedViewsJob
  *
- * Cron schedule: every five minutes (see config/crontab).
+ * The materialized views are private global caches. Refresh is delegated to a
+ * tightly-scoped SECURITY DEFINER database function owned by ruya_migrate.
+ * Do not refresh the cache relations directly from the web runtime role.
  */
 class RefreshMaterializedViewsJob
 {
     public string $queue = 'low';
 
-    private const VIEWS = [
-        'mv_student_progress',
-        'mv_institution_stats',
-        'mv_attendance_summary',
-        'mv_quiz_performance',
-    ];
-
     public function handle(array $payload, \Database $db): void
     {
-        // System maintenance job; it is dispatched only with explicit global scope.
+        // System maintenance job; dispatched only with explicit global scope.
         $institutionId = $payload['institution_id'] ?? null;
         \Logger::info('RefreshMaterializedViewsJob started', [
             'institution_id' => $institutionId,
         ]);
 
-        foreach (self::VIEWS as $view) {
-            try {
-                $start = hrtime(true);
-                $db->query("REFRESH MATERIALIZED VIEW CONCURRENTLY {$view}");
-                $ms = (int)((hrtime(true) - $start) / 1e6);
-                \Logger::info("MV refreshed", ['view' => $view, 'ms' => $ms]);
-            } catch (\Throwable $e) {
-                \Logger::error("MV refresh failed", ['view' => $view, 'error' => $e->getMessage()]);
-            }
+        $start = hrtime(true);
+        $result = $db->query('SELECT public.fn_refresh_all_views()');
+
+        if (!$result) {
+            \Logger::error('Materialized view refresh failed');
+            throw new \RuntimeException('Database materialized view refresh failed');
         }
 
-        $db->query(
-            "INSERT INTO mv_refresh_meta (view_name, last_refresh)
-             SELECT v, NOW() FROM unnest(?::text[]) AS v
-             ON CONFLICT (view_name) DO UPDATE SET last_refresh = NOW()",
-            's', '{' . implode(',', self::VIEWS) . '}'
-        );
+        \Logger::info('All tenant reporting caches refreshed', [
+            'duration_ms' => (int)((hrtime(true) - $start) / 1e6),
+        ]);
     }
 }
