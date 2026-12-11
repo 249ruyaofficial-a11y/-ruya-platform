@@ -6,6 +6,7 @@ namespace Ruya\Cache;
  */
 class CacheManager
 {
+    private const KEY_PREFIX = 'ruya:';
     private static ?self $instance = null;
     private array $memory = [];
     private string $driver;
@@ -72,11 +73,12 @@ class CacheManager
     public function set(string $key, mixed $value, int $ttl = 300): bool
     {
         $k = $this->k($key);
-        $this->memory[$k] = ['val' => $value, 'ttl' => $ttl, 'exp' => time() + $ttl];
+        $ttl = max(0, $ttl);
+        $this->memory[$k] = ['val' => $value, 'ttl' => $ttl, 'exp' => $ttl > 0 ? time() + $ttl : 0];
 
         return match ($this->driver) {
-            'redis' => $this->redis->setex($k, $ttl > 0 ? $ttl : 86400, $value),
-            'apcu' => apcu_store($k, $value, $ttl),
+            'redis' => $ttl > 0 ? $this->redis->setex($k, $ttl, $value) : $this->redis->set($k, $value),
+            'apcu' => apcu_store($this->apcuKey($k), $value, $ttl),
             'file' => $this->fSet($k, $value, $ttl),
             default => true,
         };
@@ -97,7 +99,7 @@ class CacheManager
         unset($this->memory[$k]);
         match ($this->driver) {
             'redis' => $this->redis->del($k),
-            'apcu' => apcu_delete($k),
+            'apcu' => apcu_delete($this->apcuKey($k)),
             'file' => @unlink($this->fp($k)),
             default => null,
         };
@@ -107,8 +109,8 @@ class CacheManager
     {
         $this->memory = [];
         match ($this->driver) {
-            'redis' => $this->redis->flushDB(),
-            'apcu' => apcu_clear_cache(),
+            'redis' => $this->redisFlushNamespace(),
+            'apcu' => $this->apcuFlushNamespace(),
             'file' => array_map('unlink', glob($this->cacheDir . '*.cache') ?: []),
             default => null,
         };
@@ -134,12 +136,12 @@ if raw then
 end
 local next_value = current + tonumber(ARGV[1])
 redis.call('SET', KEYS[1], 'i:' .. next_value .. ';')
-if not raw then
+if not raw and tonumber(ARGV[2]) > 0 then
     redis.call('EXPIRE', KEYS[1], tonumber(ARGV[2]))
 end
 return next_value
 LUA;
-            return (int)$this->redis->eval($script, [$k, $by, max(1, $ttl)], 1);
+            return (int)$this->redis->eval($script, [$k, $by, max(0, $ttl)], 1);
         }
 
         $current = (int)$this->get($key, 0);
@@ -179,9 +181,45 @@ LUA;
         }
     }
 
+    private function apcuKey(string $key): string
+    {
+        return self::KEY_PREFIX . $key;
+    }
+
+    /** Delete only Redis keys owned by this application namespace. */
+    private function redisFlushNamespace(): void
+    {
+        $cursor = '0';
+        do {
+            $scan = $this->redis->rawCommand('SCAN', $cursor, 'MATCH', self::KEY_PREFIX . '*', 'COUNT', '500');
+            if (!is_array($scan) || count($scan) !== 2 || !is_array($scan[1])) {
+                throw new \RuntimeException('Unable to scan Ruya Redis cache namespace safely.');
+            }
+            $cursor = (string)$scan[0];
+            foreach ($scan[1] as $redisKey) {
+                $redisKey = (string)$redisKey;
+                if (str_starts_with($redisKey, self::KEY_PREFIX)) {
+                    $this->redis->rawCommand('DEL', $redisKey);
+                }
+            }
+        } while ($cursor !== '0');
+    }
+
+    /** Delete only APCu keys owned by this application namespace. */
+    private function apcuFlushNamespace(): void
+    {
+        $info = apcu_cache_info(false);
+        foreach (($info['cache_list'] ?? []) as $entry) {
+            $key = $entry['info'] ?? '';
+            if (is_string($key) && str_starts_with($key, self::KEY_PREFIX)) {
+                apcu_delete($key);
+            }
+        }
+    }
+
     private function apcGet(string $key, mixed $default): mixed
     {
-        $value = apcu_fetch($key, $success);
+        $value = apcu_fetch($this->apcuKey($key), $success);
         return $success ? $value : $default;
     }
 
