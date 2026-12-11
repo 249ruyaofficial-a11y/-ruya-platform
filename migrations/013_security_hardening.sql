@@ -35,7 +35,11 @@ GRANT  ALL    ON SCHEMA public TO ruya_migrate;
 -- ══════════════════════════════════════════════════
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES    IN SCHEMA public TO ruya_app;
 GRANT USAGE, SELECT                  ON ALL SEQUENCES IN SCHEMA public TO ruya_app;
-GRANT EXECUTE                        ON ALL FUNCTIONS IN SCHEMA public TO ruya_app;
+-- Do not blanket-grant EXECUTE on every function: extension-owned functions
+-- (for example pg_stat_statements_reset) are not owned by ruya_migrate, so
+-- this grant fails under least-privilege credentials. PostgreSQL's default
+-- PUBLIC EXECUTE remains in effect; grant extra access only per app function
+-- when a concrete caller requires it, using that function's owner.
 
 -- Default privileges for future tables
 ALTER DEFAULT PRIVILEGES IN SCHEMA public
