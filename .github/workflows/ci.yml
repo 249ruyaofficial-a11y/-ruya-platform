@@ -97,6 +97,9 @@ jobs:
             -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm' \
             -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto' \
             -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
+          PGPASSWORD=ci_postgres_admin_password psql -h 127.0.0.1 -U postgres -d ruya_test -v ON_ERROR_STOP=1 \
+            -c 'GRANT CONNECT, TEMPORARY ON DATABASE ruya_test TO ruya_auth' \
+            -c 'GRANT USAGE ON SCHEMA public TO ruya_auth'
           PGPASSWORD=ci_migrate_password_only psql -h 127.0.0.1 -U ruya_migrate -d ruya_test \
             -v ON_ERROR_STOP=1 -f ruya_v3.sql
       # Exercise the optional security_events table case: the historical 007b
@@ -206,5 +209,7 @@ jobs:
           DB_NAME: ruya_test
           DB_USER: ruya_app
           DB_PASS: ci_app_password_only
+          DB_AUTH_USER: ruya_auth
+          DB_AUTH_PASS: ci_auth_password_only
           DB_SSLMODE: disable
         run: vendor/bin/phpunit --no-coverage --testsuite=Unit --display-deprecations --display-phpunit-deprecations --display-incomplete
