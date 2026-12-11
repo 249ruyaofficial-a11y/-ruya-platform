@@ -93,7 +93,8 @@ jobs:
           SQL
           psql -h 127.0.0.1 -U postgres -d ruya_test -v ON_ERROR_STOP=1 \
             -c 'CREATE EXTENSION IF NOT EXISTS pg_trgm' \
-            -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto'
+            -c 'CREATE EXTENSION IF NOT EXISTS pgcrypto' \
+            -c 'CREATE EXTENSION IF NOT EXISTS pg_stat_statements'
           PGPASSWORD=ci_migrate_password_only psql -h 127.0.0.1 -U ruya_migrate -d ruya_test \
             -v ON_ERROR_STOP=1 -f ruya_v3.sql
       - name: Resolve and install dependencies
