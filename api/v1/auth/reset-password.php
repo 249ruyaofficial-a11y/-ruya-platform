@@ -47,22 +47,10 @@ if (!$reset) {
     ApiResponse::error(400, 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية');
 }
 
-$db->transaction(function () use ($db, $reset, $password) {
-    // Update password
-    $db->query(
-        "UPDATE users SET password=?, updated_at=NOW() WHERE user_id=?",
-        'si', Auth::hashPassword($password), $reset['user_id']
-    );
-
-    // Delete used token
-    $db->query("DELETE FROM password_resets WHERE user_id=?", 'i', $reset['user_id']);
-
-    // Invalidate all existing sessions for this user
-    $db->query(
-        "UPDATE api_tokens SET revoked_at=NOW() WHERE user_id=? AND revoked_at IS NULL",
-        'i', $reset['user_id']
-    );
-});
+\Ruya\Core\\AuthDatabase::resetPassword(
+    (int)$reset['user_id'],
+    Auth::hashPassword($password)
+);
 
 Logger::security('PASSWORD_RESET_OK', ['user_id' => $reset['user_id']]);
 Auth::logActivity('password_reset', 'users', $reset['user_id']);
