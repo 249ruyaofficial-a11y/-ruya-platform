@@ -21,7 +21,6 @@ END$$;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ruya_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO ruya_app;
-GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ruya_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO ruya_readonly;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE ruya_migrate IN SCHEMA public
@@ -43,6 +42,6 @@ ALTER MATERIALIZED VIEW mv_quiz_performance OWNER TO ruya_app;
 REVOKE CREATE ON SCHEMA public FROM ruya_app;
 
 REVOKE DELETE, UPDATE ON activity_log FROM ruya_app;
-REVOKE DELETE, UPDATE ON security_events FROM ruya_app;
+REVOKE DELETE, UPDATE ON audit_logs FROM ruya_app;
 
 SELECT 'Migration 035 complete: runtime DML separated from DDL' AS status;
