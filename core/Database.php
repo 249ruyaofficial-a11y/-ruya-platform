@@ -230,6 +230,70 @@ class Database {
     }
 
     /**
+     * Apply transaction-local tenant identity to the exact connection that
+     * executes the statement (primary or read replica). Standalone statements
+     * use a short transaction; an active transaction cannot switch context.
+     */
+    private function withTenantContext(\\PDO $pdo, callable $operation): mixed
+    {
+        $tenantId = '';
+        $bypass = 'off';
+        try {
+            $resolvedTenant = \\Ruya\\Tenant\\TenantContext::id();
+            if ($resolvedTenant === null) {
+                $bypass = 'on';
+            } else {
+                $tenantId = (string)$resolvedTenant;
+            }
+        } catch (\\RuntimeException) {
+            // Anonymous or unestablished contexts receive no tenant visibility.
+        }
+
+        $userId = (int)($_SESSION['user_id'] ?? 0);
+        $ownsTransaction = !$pdo->inTransaction();
+        if ($ownsTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        try {
+            if (!$ownsTransaction) {
+                $state = $pdo->query(
+                    "SELECT current_setting('ruya.context_set', true) AS context_set,
+                            current_setting('ruya.tenant_id', true) AS tenant_id,
+                            current_setting('ruya.tenant_bypass', true) AS tenant_bypass,
+                            current_setting('ruya.user_id', true) AS user_id"
+                )->fetch(\\PDO::FETCH_ASSOC) ?: [];
+
+                if (($state['context_set'] ?? '') === '1'
+                    && (($state['tenant_id'] ?? '') !== $tenantId
+                        || ($state['tenant_bypass'] ?? 'off') !== $bypass
+                        || (int)($state['user_id'] ?? 0) !== $userId)) {
+                    throw new \\LogicException('A database transaction cannot change tenant or user context');
+                }
+            }
+
+            $context = $pdo->prepare(
+                "SELECT set_config('ruya.tenant_id', ?, true),
+                        set_config('ruya.tenant_bypass', ?, true),
+                        set_config('ruya.user_id', ?, true),
+                        set_config('ruya.context_set', '1', true)"
+            );
+            $context->execute([$tenantId, $bypass, (string)$userId]);
+
+            $result = $operation();
+            if ($ownsTransaction) {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\\Throwable $e) {
+            if ($ownsTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * تنفيذ استعلام مع تسجيل الاستعلامات البطيئة.
      * API متوافق مع النسخة القديمة: query(sql, types, ...$params)
      *
@@ -276,14 +340,16 @@ class Database {
         }
 
         try {
-            if (empty($params)) {
-                $stmt = $this->selectConnection($sql)->query($sql);
-            } else {
-                $pdo  = $this->selectConnection($sql);
-                $stmt = $pdo->prepare($sql);
-                $this->bindParams($stmt, $types, $params);
-                $stmt->execute();
-            }
+            $pdo = $this->selectConnection($sql);
+            $stmt = $this->withTenantContext($pdo, function () use ($pdo, $sql, $types, $params) {
+                if (empty($params)) {
+                    return $pdo->query($sql);
+                }
+                $statement = $pdo->prepare($sql);
+                $this->bindParams($statement, $types, $params);
+                $statement->execute();
+                return $statement;
+            });
         } catch (\PDOException $e) {
             if (APP_ENV !== 'production') {
                 Logger::error('Query failed', [
@@ -504,6 +570,7 @@ class Database {
 
     public function beginTransaction(): void {
         $this->conn->beginTransaction();
+        $this->withTenantContext($this->conn, static fn() => true);
     }
 
     public function commit(): void {
