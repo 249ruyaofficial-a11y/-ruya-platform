@@ -101,7 +101,7 @@ if ($action === 'verify' && $method === 'POST') {
 
     // كود صحيح → إنشاء session كاملة
     $db   = Database::getInstance();
-    $user = \\Ruya\\Core\\AuthDatabase::fetchOne(
+    $user = \Ruya\Core\AuthDatabase::fetchOne(
         "SELECT u.*, r.role_name
          FROM users u JOIN roles r ON r.role_id = u.role_id
          WHERE u.user_id = ? AND u.is_active = TRUE AND u.deleted_at IS NULL",
