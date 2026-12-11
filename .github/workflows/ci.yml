@@ -88,6 +88,8 @@ jobs:
             NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           CREATE ROLE ruya_readonly LOGIN PASSWORD 'ci_readonly_password_only'
             NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE ruya_auth LOGIN PASSWORD 'ci_auth_password_only'
+            NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
           GRANT ruya_app TO ruya_migrate;
           CREATE DATABASE ruya_test OWNER ruya_migrate;
           SQL
@@ -192,6 +194,8 @@ jobs:
           DB_NAME: ruya_test
           DB_USER: ruya_app
           DB_PASS: ci_app_password_only
+          DB_AUTH_USER: ruya_auth
+          DB_AUTH_PASS: ci_auth_password_only
           DB_SSLMODE: disable
         run: vendor/bin/phpunit --no-coverage --list-tests --testsuite=Unit
       - name: Run unit tests
