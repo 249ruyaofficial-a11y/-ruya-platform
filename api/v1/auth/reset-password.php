@@ -27,20 +27,7 @@ if ($pwErrors) {
 }
 
 $tokenHash = hash('sha256', $token);
-$db        = Database::getInstance();
-
-$reset = \Ruya\Core\AuthDatabase::fetchOne(
-    "SELECT pr.*, u.user_id, u.email, u.username
-     FROM password_resets pr
-     JOIN users u ON pr.user_id = u.user_id
-     WHERE pr.token_hash = ?
-       AND pr.expires_at > NOW()
-       AND u.is_active = TRUE
-       AND u.deleted_at IS NULL
-     LIMIT 1",
-    's', $tokenHash
-);
-
+$reset = \Ruya\Core\AuthDatabase::findPasswordReset($tokenHash);
 if (!$reset) {
     // Constant time — no timing difference between invalid/expired
     Logger::security('PASSWORD_RESET_INVALID_TOKEN', ['hash_prefix' => substr($tokenHash, 0, 8)]);
