@@ -22,7 +22,20 @@ ALTER TABLE job_queue
 UPDATE job_queue
 SET institution_id = CASE
     WHEN length(payload->>'institution_id') <= 10
-     AND (payload->>'institution_id') ~ '^[1-9][0-9]*$'
+     AND (payload->>'institution_id') ~ '^[1-9][0-9]*
+    ELSE NULL
+END
+WHERE institution_id IS NULL
+  AND payload ? 'institution_id';
+
+CREATE INDEX IF NOT EXISTS idx_job_queue_tenant_status_run
+    ON job_queue (institution_id, status, run_at)
+    WHERE institution_id IS NOT NULL
+      AND status IN ('pending', 'processing');
+
+SELECT 'Migration 036 complete: queue schema aligned with tenant-aware JobQueue' AS status;
+
+     AND (payload->>'institution_id')::NUMERIC <= 2147483647
     THEN (payload->>'institution_id')::INT
     ELSE NULL
 END
